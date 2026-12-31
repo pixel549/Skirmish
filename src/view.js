@@ -52,7 +52,7 @@ function flameMesh() {
 }
 export class View {
   constructor(host, labels) {
-    this.host = host; this.labels = labels;
+    this.host = host; this.labels = labels; this.targets = new Map();
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.dpr = Math.min(2, window.devicePixelRatio || 1); r.setPixelRatio(this.dpr); host.appendChild(r.domElement);
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false;   // scenery only, redrawn when it changes
@@ -191,7 +191,7 @@ export class View {
     this.scene.add(a);
     const base = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.42, 28), flat({ color: u.side === this.me ? 0x1668c4 : 0xd42a1e }));
     base.rotation.x = -Math.PI / 2; base.renderOrder = 3; this.scene.add(base);
-    const tag = document.createElement('div'); tag.className = 'tag ' + (u.side === this.me ? 'hero' : 'foe'); tag.innerHTML = '<i></i><span></span>'; this.labels.appendChild(tag);
+    const tag = document.createElement('div'); tag.className = 'tag ' + (u.side === this.me ? 'hero' : 'foe'); tag.innerHTML = '<i></i><span></span><b></b>'; this.labels.appendChild(tag);
     this.actors.set(u.id, { a, base, tag, u, shown: u.hp, path: null });
   }
   // helpers come and go with their owner's kit
@@ -214,6 +214,8 @@ export class View {
     return out;
   }
   // ---------- highlights ----------
+  // who can be hit: id -> { text, near }. near: from here, without walking or reloading first
+  aim(targets) { this.targets = targets || new Map(); }
   paint(map) {   // map: key -> colour
     for (const t of this.tiles) { const c = map.get(R.key(t.x, t.y)); t.pad.visible = c != null; if (c != null) { t.pad.material.color.setHex(c); t.pad.material.map = this.pads[c === HATCH ? 1 : 0]; } }
   }
@@ -371,8 +373,9 @@ export class View {
       m.tag.style.display = dead ? 'none' : '';
       m.tag.style.transform = `translate(${p.x}px,${p.y}px)`;
       m.tag.firstChild.style.setProperty('--hp', Math.round(m.shown / m.u.max * 100) + '%');
-      const st = (m.u.burn ? '🔥' : '') + (m.u.defend != null || m.u.bunker || m.u.dug ? '🛡' : '') + (m.u.ward ? '🔮' : '') + (m.u.retal ? '⚔' : '') + (m.u.slip ? '💨' : '') + (m.u.quick ? '⚡' : '') + (m.u.guardian ? '💛' : '') + (m.u.lane ? '👁' : '') + (m.u.poison ? '☠' : '') + (m.u.slow ? '❄' : '') + (m.u.held ? '🔗' : '') + (m.u.spotted ? '🎯' : '') + (m.u.taunt ? '💢' : '') + (m.u.unarmed ? '❗' : '') + (m.u.watch ? '👁' : '') + (m.u.pinned || m.u.rooted ? '⛓' : '');
-      if (m.tag.lastChild.textContent !== st) m.tag.lastChild.textContent = st;
+      const st = R.statuses(this.state, m.u).map((q) => `<em class="${q.good ? 'good' : ''}">${q.icon}</em>`).join(''), aim = this.targets.get(id), aimed = aim ? aim.text + aim.near : '';
+      if (m.st !== st) { m.st = st; m.tag.children[1].innerHTML = st; }
+      if (m.aimed !== aimed) { m.aimed = aimed; m.tag.classList.toggle('aim', !!aim); m.tag.classList.toggle('walk', !!aim && !aim.near); m.tag.children[2].textContent = aim ? aim.text : ''; }
     }
     while (nf < MAXU) shared.uFeet.value[nf++].w = 0;
     this.ink.render(this.scene, c, fit);

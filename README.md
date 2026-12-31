@@ -27,7 +27,7 @@ Turn-based tactics, random maps and foes. Separate from Grindstone and shares no
 - `node test/duel.mjs 3500 seed=100000` plays random squads against each other on flat and varied maps and prints win rates by class and kit. Aim for 45-55% a class. `node test/magic.cjs` photographs the newer moves. Kit looks are `KITS` in `src/cast.js`.
 
 ## v0.8: online matches
-- `rules.js`, last section: `newMatch` (both squads and line-ups on one map), `openMatch` (kits in, first turn), `act(s, op)` (every move as a small object), `pack`/`unpack` (whole board as text, dice included). Whole squads take turns (`s.versus`). Whoever goes second has 2 AP less on their first turn: without that they won 61% (`test/versus.mjs`).
+- `rules.js`, last section: `newMatch` (both squads and line-ups on one map), `openMatch` (kits in, first turn), `act(s, op)` (every move as a small object), `pack`/`unpack` (whole board as text, dice included). See v1.1 for whose turn it is.
 - `net.js`: a Firebase Realtime Database room over plain fetch and EventSource. `match.js`: keeps a board in step with the room; its header explains the storage. `main.js`, "playing a mate online": the screens.
 - Nothing in `rules.js` may use Math.random or a random sort: both phones replay the same moves with the same dice. If they ever differ, the stored board wins (`match.resyncs` counts it).
 - Text from the other phone is checked in `match.js` (`readPlayer`, `board`) before it reaches the page. Keep it that way.
@@ -45,3 +45,13 @@ Turn-based tactics, random maps and foes. Separate from Grindstone and shares no
 - Everything the page asks of the app goes through `can('name')`, because older APKs stay installed. New bridge methods need the same. On a new APK raise versionCode and `build()` together (build.mjs checks); older apps then show an Update notice.
 
 `plain.html` (from `src/plain.js`) is the online game as text and typed orders, on the same `match.js`. It's what browsers without WebGL are pointed to. Test: `test/plain.cjs`.
+
+## v1.1: turn order by numbers, and playtest notes
+- Online only: `rolls`, `sequence`, `nextSlot` and `isUp` in `rules.js`. Each player bins one of five numbers (from the map's seed) and gives out four. Split = average of all eight; higher total goes first; turns are first's lows, second's lows, first's highs, second's highs; first's lowest always opens; equal to the split is high. Fixed for the match (`u.num`, `u.late`, `s.slot`, `s.cut`). Empty turns are skipped, so one player can have two in a row.
+- The second player loses 3 AP in round one (`SECOND_CUT`); without it they win 59%. `node test/versus.mjs 1500` checks this and compares ways of binning.
+- Numbers travel inside `kits/<side>` as `n`, so the database rules didn't change. RULES is 2: unfinished v1.0 matches can't be carried on.
+- Clerics can't heal themselves (Mend, Circle of life, leech) and have 3 MP (Lifebringer 4). Taunted units open their turn with a basic attack on the taunter (`goaded`).
+- `statuses(s, u)` is the one list of what's affecting someone: badges, chips and notes all use it. `view.aim()` draws the target markers. An empty gun only reloads from a button that says so.
+- `howTo()` in `main.js` is the How to play page. Keep it in step with the rules.
+- `node test/notes.cjs` photographs all of this.
+- The computer game still goes one fighter at a time.

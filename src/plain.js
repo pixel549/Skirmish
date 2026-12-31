@@ -25,28 +25,35 @@ function open(code) {
   const snap = () => { before = new Map(S.units.map((u) => [u.id, [u.hp, u.x, u.y]])); };
   m = new Match(DB, code, side, seen ?? 0, {
     seen: (n) => keep(code, { seen: n }), state: () => {}, 
-    phase: (name, board) => { S = board || S; if (name === 'wait') put(`Match code ${code}. Waiting for someone to join.`); else if (name === 'kits') { put(`${m.them} is in. Kits sent, waiting for theirs.`); m.ready(mine); } else if (name === 'play') { snap(); show(); } else put('No such match.'); },
+    phase: (name, board) => { S = board || S; if (name === 'wait') put(`Match code ${code}. Waiting for someone to join.`); else if (name === 'kits') put(m.chosen ? 'Kits and numbers sent. Waiting for theirs.' : `${m.them} is in. Your speed numbers: ${R.rolls(S, side).join(' ')}. Low acts early, high acts late, the split is the average of all eight in play, and the higher total goes first. Bin one, give out the rest as an order, e.g.: numbers ${Object.entries(R.dealt(S, side)).map((q) => q.join('=')).join(' ')}`); else if (name === 'play') { snap(); show(); } else put(name === 'old' ? 'That match is from before the rules changed.' : 'No such match.'); },
     play: async (ev, op) => { note(`${op.k === 'end' ? '--- end of turn' : nm(R.byId(S, op.u)) + ' ' + op.k + (op.id ? ' ' + op.id : '') + (op.v != null ? ' ' + op.v : '')}${changes(before)}`); snap(); },
     idle: show,
   });
 }
 const changes = (b) => S.units.map((u) => { const q = b.get(u.id); if (!q) return ` | new ${nm(u)} at ${u.x},${u.y}`; const o = []; if (q[0] !== u.hp) o.push(`${q[0]}>${u.hp}hp${u.hp <= 0 ? ' DOWN' : ''}`); if (q[1] !== u.x || q[2] !== u.y) o.push(`to ${u.x},${u.y}`); return o.length ? ` | ${nm(u)} ${o.join(' ')}` : ''; }).join('');
 const CH = { crate: 'C', rock: 'B', wall: 'W', tower: 'T', barrel: 'X', tree: 't', pillar: 'P', stump: 's', rubble: 'r', water: '~', pit: 'O', spikes: '^', ice: 'i', iceblock: 'I' };
-const line = (u) => `${nm(u)} ${u.name} ${u.hp}/${u.max ?? u.hpMax ?? '?'}hp at ${u.x},${u.y} ${R.WEAPONS[u.weapon].name}${u.side === m.side ? ` AP ${u.ap}` : ''}${u.ammo != null && R.WEAPONS[u.weapon].ammo ? ` ammo ${u.ammo}` : ''}${['watch', 'ward', 'defend', 'burn', 'poison', 'rooted', 'silenced', 'taunt'].filter((k) => u[k]).map((k) => ' ' + k).join('')}`;
+const line = (u) => `${nm(u)} ${u.name} ${u.hp}/${u.max ?? u.hpMax ?? '?'}hp at ${u.x},${u.y} ${R.WEAPONS[u.weapon].name}${u.side === m.side ? ` AP ${u.ap}` : ''}${u.ammo != null && R.WEAPONS[u.weapon].ammo ? ` ammo ${u.ammo}` : ''}${R.statuses(S, u).map((q) => ' [' + q.name + ']').join('')}`;
 function show() {
   if (S.over || m.quit) return put(m.quit ? (m.quit === m.side ? 'I gave up.' : `${m.them} gave up. WON`) : (S.over === 'win') === (m.side === 'hero') ? 'MATCH OVER: WON' : 'MATCH OVER: LOST');
   const mine = R.alive(S, m.side), foes = R.alive(S, other(m.side)), out = [`Round ${S.round}. ${m.mine ? 'MY TURN' : m.them + ' to play'}${m.near() ? ' (they are here)' : ''}. Map ${S.W}x${S.D}. Us:`, ...mine.map(line), 'Them:', ...foes.map(line)];
-  if (m.mine) for (const u of mine) {
+  if (m.mine) for (const u of mine.filter((q) => R.isUp(S, q))) {
     out.push(`-- ${nm(u)}`); for (const v of foes) { const p = R.plan(S, u, v); if (!p.why) { const o = R.odds(S, u, v, {}, p.node || u); out.push(`  a ${v.id}: ${o.hit ?? o.p}% ${o.lo}-${o.hi}${p.node ? ` from ${p.node.x},${p.node.y}` : ''} (${o.why.join(', ')})`); } }
     for (const k of u.skills) { const t = R.skillTargets(S, u, k); if (t.length) out.push(`  s ${k}: ${t.length > 12 ? t.length + ' tiles' : t.map((q) => q.x + ',' + q.y).join(' ')}`); }
     if (R.stanceReady(S, u)) out.push(`  w: ${u.stance}`);
   }
+  if (S.cut != null) out.splice(1, 0, `Split ${S.cut}. Order: ${[0, 1, 2, 3].map((i) => `${i === S.slot ? '>' : ''}${R.slotSide(S, i) === m.side ? 'us' : 'them'}(${R.slotUnits(S, i).filter((u) => u.hp > 0).map((u) => nm(u) + (u.num ? '=' + u.num : '')).join(' ')})`).join(' then ')}`);
   put(out.join('\n'));
   let g = '    ' + Array.from({ length: S.W }, (_, x) => String(x).padStart(3)).join('') + '\n'; for (let y = 0; y < S.D; y++) { g += String(y).padStart(3) + ' '; for (let x = 0; x < S.W; x++) { const t = R.tileAt(S, x, y), u = R.unitAt(S, x, y); g += (u ? String(u.id).padStart(3) : ' ' + (t.h || '.') + (t.fire ? '*' : t.o ? CH[t.o] || '?' : t.g ? '"' : ' ')); } g += '\n'; } $('#map').textContent = g;
 }
 // orders, one a line: "2 a 101" attack, "2 m 4 5" move, "2 s volley 4 5" special, "2 w" stance, "2 r" reload, "end"
 async function go() {
   const lines = $('#orders').value.toLowerCase().split(/[\n;]+/).map((q) => q.trim()).filter(Boolean); $('#orders').value = '';
+  if (m && m.at === 'kits' && !m.chosen && /^numbers /.test(lines[0] || '')) {
+    const n = Object.fromEntries(lines[0].slice(8).trim().split(/[\s,]+/).map((q) => q.split('=')).map(([k, v]) => [k, +v])), left = R.rolls(S, m.side), ks = Object.keys(R.dealt(S, m.side));
+    if (!ks.every((k) => { const i = left.indexOf(n[k]); if (i < 0) return false; left.splice(i, 1); return true; })) note('Give each of ' + ks.join(', ') + ' a different one of your numbers.');
+    else { await m.ready({ ...saved()[m.code].kits, n }); if (m.at === 'kits') put('Kits and numbers sent. Waiting for theirs.'); }
+    $('#done').textContent = `Orders done (${++count})`; return;
+  }
   for (const l of lines) {
     if (!m || !m.mine) { note('Not my turn: ' + l); break; } const [a, b, c, d, e] = l.split(/\s+/), u = +a;
     const op = a === 'end' ? { k: 'end' } : b === 'a' ? { k: 'engage', u, v: +c, ...(d ? { aim: d } : {}) } : b === 'm' ? { k: 'move', u, x: +c, y: +d } : b === 's' ? { k: 'skill', u, id: c, x: +d, y: +e } : b === 'w' ? { k: 'stance', u } : b === 'r' ? { k: 'reload', u } : b === 'b' ? { k: 'break', u, x: +c, y: +d } : null;
