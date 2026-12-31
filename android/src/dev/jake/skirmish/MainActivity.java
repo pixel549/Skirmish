@@ -1,13 +1,20 @@
 package dev.jake.skirmish;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.view.HapticFeedbackConstants;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
@@ -29,6 +36,7 @@ import java.util.regex.Pattern;
  */
 public class MainActivity extends Activity {
     static final String SITE = "https://pixel549.github.io/Skirmish/";
+    static volatile boolean visible = false;    // no alerts while the game is on screen
     private WebView web;
     private String code = "";       // a match someone's link asked for, until the page takes it
     private boolean spare = false;  // showing the built-in copy
@@ -127,12 +135,86 @@ public class MainActivity extends Activity {
     protected void onPause() { super.onPause(); web.onPause(); }
 
     @Override
-    protected void onResume() { super.onResume(); web.onResume(); }
+    protected void onStart() { super.onStart(); visible = true; }
+
+    @Override
+    protected void onStop() { super.onStop(); visible = false; TurnJob.soon(this, 1); }
+
+    @Override
+    public void onRequestPermissionsResult(int n, String[] p, int[] r) { super.onRequestPermissionsResult(n, p, r); alertsChanged(); }
+
+    private void alertsChanged() { TurnJob.plan(this); web.evaluateJavascript("window.alertsChanged && alertsChanged()", null); }
+
+    @Override
+    protected void onResume() { super.onResume(); web.onResume(); alertsChanged(); }
 
     @Override
     protected void onDestroy() { web.destroy(); super.onDestroy(); }
 
     class Bridge {
+        // ---- since build 10 ----
+        @JavascriptInterface
+        public int build() { return 10; }     // same as versionCode
+
+        /** The matches to look out for. See TurnJob. */
+        @JavascriptInterface
+        public void watch(String db, String list) { TurnJob.watch(MainActivity.this, db, list); }
+
+        /** The page has shown the player how this match stands. */
+        @JavascriptInterface
+        public void saw(String match, String turn) { if (match.matches("[A-Z0-9]{6}")) TurnJob.saw(MainActivity.this, match, turn); }
+
+        @JavascriptInterface
+        public boolean alerts() { return TurnJob.on(MainActivity.this); }
+
+        /** want: on or off. Turning them on may need Android's permission box, or its settings page once that's been refused. */
+        @JavascriptInterface
+        public void setAlerts(final boolean want) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    TurnJob.prefs(MainActivity.this).edit().putBoolean("on", want).apply();
+                    if (want && !getSystemService(NotificationManager.class).areNotificationsEnabled()) {
+                        boolean asked = TurnJob.prefs(MainActivity.this).getBoolean("asked", false);
+                        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && (!asked || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) {
+                            TurnJob.prefs(MainActivity.this).edit().putBoolean("asked", true).apply();
+                            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 1);
+                            return;
+                        }
+                        startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+                    }
+                    alertsChanged();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String paste() {
+            try {
+                ClipData c = ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).getPrimaryClip();
+                CharSequence t = c == null || c.getItemCount() == 0 ? null : c.getItemAt(0).coerceToText(MainActivity.this);
+                return t == null ? "" : t.length() > 1000 ? "" : t.toString();
+            } catch (RuntimeException e) { return ""; }
+        }
+
+        @JavascriptInterface
+        public void buzz() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() { web.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); }
+            });
+        }
+
+        /** Keep the screen on, while both players are at it. */
+        @JavascriptInterface
+        public void awake(final boolean yes) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() { if (yes) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }
+            });
+        }
+
+        // ---- since build 9 ----
         @JavascriptInterface
         public String code() { String c = code; code = ""; return c; }
 

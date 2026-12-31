@@ -295,21 +295,26 @@ $('#menu').onclick = () => { if (match) return lobby(); S = null; setup(); };
 
 // ---------- playing a mate online ----------
 // inside the Android app (android/): { share(text), copy(text), code() }
-const App = window.SkirmishApp || null, APK = typeof __APK__ === 'string' ? __APK__ : '';
+const App = window.SkirmishApp || null, APK = typeof __APK__ === 'string' ? __APK__ : '', APPBUILD = typeof __APPBUILD__ === 'number' ? __APPBUILD__ : 0;
 const DB = typeof __DB__ === 'string' ? __DB__ : '', SITE = typeof __SITE__ === 'string' ? __SITE__ : '';
-const db = () => DB || store.get().db || '', saved = () => store.get().matches || {}, keep = (code, v) => { const m = saved(); if (v) m[code] = { ...m[code], ...v }; else delete m[code]; store.set({ matches: m }); };
+const db = () => DB || store.get().db || '', saved = () => store.get().matches || {}, keep = (code, v) => { const m = saved(); if (v) m[code] = { ...m[code], ...v }; else delete m[code]; store.set({ matches: m }); tellApp(); };
+// the app looks out for these while it's closed (android/.../TurnJob.java). Older apps don't have it, hence the checks.
+const can = (f) => !!(App && App[f]), tellApp = () => { if (can('watch') && db()) App.watch(db(), JSON.stringify(Object.entries(saved()).map(([c, v]) => ({ c, s: v.side, n: v.name || '' })))); };
+let told = {}, isAwake = false; const showed = (code, turn) => { if (can('saw') && turn && told[code] !== turn) { told[code] = turn; App.saw(code, turn); } };
+const awake = (yes) => { if (can('awake') && yes !== isAwake) App.awake(isAwake = yes); };
 const link = (code) => `${/^https?:$/.test(location.protocol) && !/claude/.test(location.hostname) ? location.origin + location.pathname : SITE}#m=${code}${DB ? '' : '&db=' + encodeURIComponent(db())}`;
 const invite = (why, small) => `<button data-net="${why}" class="${small ? '' : 'big blue'}">Tell ${match.at === 'wait' ? 'a mate' : match.them}${small ? '<small>send a link</small>' : ''}</button>`;
 async function nudge(b) {
   const t = match.at === 'wait' ? 'Fancy a Skirmish? Match code ' + match.code : `Skirmish: ${b.dataset.net === 'Your turn' ? 'your turn' : 'pick your kits'} (match ${match.code})`, url = link(match.code);
   try { if (App) return App.share(t + '\n' + url); if (navigator.share) await navigator.share({ text: t, url }); else { await navigator.clipboard.writeText(t + ' ' + url); b.textContent = 'Link copied'; } } catch (e) { if (e.name !== 'AbortError') b.textContent = 'Code: ' + match.code; }
 }
-function leave() { if (match) { match.close(); match = null; } side = 'hero'; active = null; sure = false; view.me = 'hero'; document.body.classList.remove('online'); document.title = 'Skirmish'; if (/m=/.test(location.hash)) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* fine */ } }
+function leave() { awake(false); if (match) { match.close(); match = null; } side = 'hero'; active = null; sure = false; view.me = 'hero'; document.body.classList.remove('online'); document.title = 'Skirmish'; if (/m=/.test(location.hash)) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* fine */ } }
 const spare = () => R.alive(S, side).filter((u) => u.ap > 1);
 function pickUnit(u) { active = u.id; view.activeId = u.id; view.lookAt(u); mode = null; sel = null; }
 function title() {
   const go = S && !S.over && !match.quit && S.side === side && match.at === 'play';
   log(`${match.them}${match.near() ? ' \u25CF here' : ''}${match.note ? ' \u00B7 ' + match.note : match.at === 'kits' ? ' \u00B7 pick kits' : match.at === 'play' ? ` \u00B7 round ${S.round} \u00B7 ${go ? 'your turn' : 'their turn'}` : ''}`);
+  awake(!!(match.near() && !match.quit && !S?.over)); showed(match.code, match.room.data?.turn);
   document.title = (go ? '\u25CF Your turn \u00B7 ' : '') + 'Skirmish';
 }
 // your matches, start one, join one
@@ -320,21 +325,24 @@ function lobby(msg = '') {
     const held = { name: $('#name')?.value, code: $('#code')?.value };
     $('#sheet').innerHTML = `<h1>${App ? 'Skirmish' : 'Online'}</h1>${msg ? `<p class="warn">${msg}</p>` : ''}${db() ? '' : '<p>First time here: paste the database address.<input id="db" placeholder="https://\u2026firebasedatabase.app" autocapitalize="off" autocomplete="off" spellcheck="false"><button id="setdb">Save</button></p>'}
       <label class="row">Your name <input id="name" maxlength="14" value="" autocomplete="off"></label>
+      ${App && APPBUILD && !(can('build') && App.build() >= APPBUILD) ? `<p class="warn">There\u2019s a newer app, with ${can('build') ? 'improvements' : 'alerts when it\u2019s your turn'}. <a class="big" href="${SITE + APK}">Update</a><small>It installs over this one and your matches stay.</small></p>` : ''}
       ${L.length ? `<div class="list">${L.map(([c, m]) => `<div class="row"><button data-open="${c}" class="${known[c] === 'Your turn' || known[c] === 'Pick your kits' ? 'on' : ''}"><b>${m.name || 'No one yet'}</b><small>${c} \u00B7 ${known[c] || '\u2026'}</small></button><button data-drop="${c}">${drop === c ? (/Finished|gone|No one/.test(known[c] || '') ? 'Remove?' : 'Give up?') : '\u2715'}</button></div>`).join('')}</div>` : ''}
       <button class="big" id="new">Start a match<small>get a code to share</small></button>
-      <div class="join"><b>Got a code?</b><div class="row"><input id="code" placeholder="Type or paste it" autocapitalize="characters" autocomplete="off" spellcheck="false"><button id="join">Join</button></div></div>
-      ${SITE && APK ? `<button id="spread">${App ? 'Send a mate the app' : 'Get the Android app'}</button> ` : ''}<button id="solo">${App ? 'Play the computer' : 'Back'}</button>`;
+      <div class="join"><b>Got a code?</b><div class="row">${can('paste') ? '<button id="paste">Paste</button>' : ''}<input id="code" placeholder="${can('paste') ? 'or type it' : 'Type or paste it'}" autocapitalize="characters" autocomplete="off" spellcheck="false"><button id="join">Join</button></div></div>
+      ${can('alerts') ? `<button id="alerts" class="${App.alerts() ? 'on' : ''}">Turn alerts: ${App.alerts() ? 'on' : 'off'}</button> ` : ''}${SITE && APK ? `<button id="spread">${App ? 'Send a mate the app' : 'Get the Android app'}</button> ` : ''}<button id="solo">${App ? 'Play the computer' : 'Back'}</button>`;
     $('#name').value = held.name ?? store.get().name ?? ''; $('#code').value = held.code || '';
   };
   draw(); $('#sheet').hidden = false; $('#sheet').scrollTop = 0;
   if (db()) L.forEach(async ([c, m]) => {
-    let t = 'can\u2019t reach it'; try { const w = await peek(db(), c, 'turn'); t = { join: 'No one\u2019s joined yet', kits: (await peek(db(), c, 'kits/' + m.side)) ? 'Waiting for their kits' : 'Pick your kits', over: 'Finished', [m.side]: 'Your turn', [other(m.side)]: 'Their turn' }[w] || 'gone'; if (!m.name && t !== 'gone' && w !== 'join') { const p = readPlayer(await peek(db(), c, 'p/' + other(m.side))); if (p) { m.name = p.name; keep(c, { name: p.name }); } } } catch (e) { /* says so */ }
+    let t = 'can\u2019t reach it'; try { const w = await peek(db(), c, 'turn'); if (g === gen) showed(c, w); t = { join: 'No one\u2019s joined yet', kits: (await peek(db(), c, 'kits/' + m.side)) ? 'Waiting for their kits' : 'Pick your kits', over: 'Finished', [m.side]: 'Your turn', [other(m.side)]: 'Their turn' }[w] || 'gone'; if (!m.name && t !== 'gone' && w !== 'join') { const p = readPlayer(await peek(db(), c, 'p/' + other(m.side))); if (p) { m.name = p.name; keep(c, { name: p.name }); } } } catch (e) { /* says so */ }
     known[c] = t; if (g === gen && $('#new') && !/INPUT/.test(document.activeElement?.tagName)) draw(); else if (g === gen) document.querySelector(`[data-open="${c}"] small`)?.replaceChildren(`${c} \u00B7 ${t}`);
   });
   $('#sheet').onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return; const name = $('#name').value.replace(/[<>&"'\\]/g, '').trim();
     if (name) store.set({ name });
     if (b.id === 'solo') { S = null; return setup(); }
+    if (b.id === 'alerts') return App.setAlerts(!App.alerts());
+    if (b.id === 'paste') { $('#code').value = findCode(App.paste()) || ''; if (!$('#code').value) { msg = 'There\u2019s no match code in what you last copied.'; return draw(); } if (!name) { msg = 'Put your name in first, then tap Join.'; return draw(); } b.disabled = true; return visit($('#code').value); }
     if (b.id === 'spread') { if (App) return App.share('Get Skirmish and I\u2019ll fight you:\n' + SITE + '#get'); return getApp(); }
     if (b.id === 'setdb') { const a = cleanDb($('#db').value); if (!a) { msg = 'That isn\u2019t a Firebase database address. It starts with https:// and ends in firebaseio.com or firebasedatabase.app.'; return draw(); } store.set({ db: a }); return lobby(); }
     if (b.dataset.drop) { const c = b.dataset.drop; if (drop !== c) { drop = c; return draw(); } if (!/Finished|gone/.test(known[c] || '')) fetch(`${db()}/rooms/${c}.json`, { method: 'PATCH', body: JSON.stringify({ quit: saved()[c].side, turn: 'over' }) }).catch(() => {}); keep(c, null); return lobby(); }
@@ -365,18 +373,19 @@ async function enter(goal, b) {
   b.disabled = true; b.textContent = 'Sending\u2026'; const g = gen, me = writePlayer(store.get().name || 'Someone', party, form), code = goal.code || newCode(); let r = null;
   const c = goal.code ? { 'p/foe': me, map: R.pack(R.newMatch(crypto.getRandomValues(new Uint32Array(1))[0] >>> 1, goal.foe, { squad: party, form })), turn: 'kits' } : { made: NOW, 'p/hero': me, turn: 'join' };
   try { r = await fetch(`${db()}/rooms/${code}.json`, { method: 'PATCH', body: JSON.stringify(c) }); } catch (e) { /* below */ }
-  if (g !== gen) return; if (r && r.ok) { keep(code, { side: goal.code ? 'foe' : 'hero', at: Date.now(), name: goal.foe?.name || '' }); if (goal.from) fetch(`${db()}/rooms/${goal.from}.json`, { method: 'PATCH', body: JSON.stringify({ next: code }) }).catch(() => {}); return open(code); }
+  if (g !== gen) return; if (r && r.ok) { keep(code, { side: goal.code ? 'foe' : 'hero', at: Date.now(), name: goal.foe?.name || '' }); if (can('setAlerts') && !App.alerts() && !store.get().askedAlerts) { store.set({ askedAlerts: true }); App.setAlerts(true); } if (goal.from) fetch(`${db()}/rooms/${goal.from}.json`, { method: 'PATCH', body: JSON.stringify({ next: code }) }).catch(() => {}); return open(code); }
   if (r && goal.code) return visit(code); lobby(r ? 'The database turned that down. Its rules may not be set up.' : 'Couldn\u2019t reach the database. Check your connection and try again.');
 }
 function open(code) {
   const m = saved()[code]; gen++; leave(); side = m.side; auto = false; eyed = null; sel = null; mode = null; busy = false; $('#auto').classList.remove('on'); document.body.classList.add('online'); document.body.classList.remove('scouting'); $('#prep').innerHTML = '';
   try { history.replaceState(null, '', '#m=' + code + (location.hash.includes('hq') ? '&hq' : '')); } catch (e) { /* fine */ }
   $('#sheet').innerHTML = '<h1>Skirmish</h1><p>Opening the match\u2026</p><button id="stop">Back</button>'; $('#sheet').hidden = false; $('#sheet').onclick = (e) => { if (e.target.id === 'stop') lobby(); };
-  let seated = false; const here = match = new Match(db(), code, side, m.seen ?? 0, {
+  let seated = false, wasMine = null; const here = match = new Match(db(), code, side, m.seen ?? 0, {
     seen: (n) => keep(code, { seen: n }), state: () => { if (match === here && !$('#hud').hidden) title(); },
     phase: (name, board) => {
       if (match !== here) return; if (name === 'gone') return lobby(`Match ${code} isn\u2019t there any more.`);
       if (name === 'wait') {
+        showed(code, 'join');
         $('#sheet').innerHTML = `<h1>${code}</h1><p>Send this to whoever you want to play. It starts when they\u2019ve picked a squad, and you don\u2019t have to wait here.</p>${invite('join')}<button id="copy">Copy code</button> <button id="stop">Back</button>`; $('#sheet').hidden = false;
         $('#sheet').onclick = (e) => { const b = e.target.closest('button'); if (b?.id === 'stop') lobby(); else if (b?.id === 'copy') { if (App) App.copy(code); else navigator.clipboard?.writeText(code).catch(() => {}); b.textContent = 'Copied'; } else if (b) nudge(b); }; return;
       }
@@ -391,7 +400,7 @@ function open(code) {
     idle: () => {
       if (match !== here) return; busy = false; if (S.over || match.quit) return result();
       if (match.mine) { const u = cur(); if (!u || u.hp <= 0 || u.side !== side || u.ap <= 0) { const n = R.alive(S, side).sort((a, b) => (b.ap > 0) - (a.ap > 0) || b.init - a.init)[0]; if (n) pickUnit(n); } else { view.activeId = u.id; view.lookAt(u); } } else { sel = null; mode = null; }
-      ui();
+      if (match.mine && wasMine === false && can('buzz')) App.buzz(); wasMine = match.mine; ui();
     },
   });
 }
@@ -416,7 +425,7 @@ function either(code) {
 }
 // #m=CODE opens a match
 function arrive() { if (location.hash === '#get' && SITE && APK) { S = S || R.newFight(1, FOURSOME, 1); view.load(S); getApp(); return true; } const q = new URLSearchParams(location.hash.slice(1)), code = cleanCode(q.get('m')), a = cleanDb(q.get('db')); if (!code) return false; if (a && !DB) store.set({ db: a }); if (!db()) { lobby('That link is missing the database address.'); return true; } S = S || R.newFight(1, FOURSOME, 1); view.load(S); $('#hud').hidden = true; $('#sheet').hidden = false; if (!App && APK && /Android/.test(navigator.userAgent) && !saved()[code]) either(code); else visit(code); return true; }
-if (App) { window.openCode = (c) => { const code = cleanCode(c); if (code && !(match && match.code === code)) { if (!db()) lobby(); else visit(code); } }; window.goBack = () => { if (!$('#sheet').hidden && $('#new') && $('#code')) return false; lobby(); return true; }; }
+if (App) { tellApp(); window.alertsChanged = () => { const b = $('#alerts'), on = can('alerts') && App.alerts(); if (b) { b.textContent = 'Turn alerts: ' + (on ? 'on' : 'off'); b.classList.toggle('on', on); } }; window.openCode = (c) => { const code = cleanCode(c); if (code && !(match && match.code === code)) { if (!db()) lobby(); else visit(code); } }; window.goBack = () => { if (!$('#sheet').hidden && $('#new') && $('#code')) return false; lobby(); return true; }; }
 window.addEventListener('hashchange', arrive);
 
 // one finger: tap, or slide the view; two: zoom and turn. A mouse turns with the right button.

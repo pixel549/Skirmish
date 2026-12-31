@@ -39,3 +39,7 @@ Turn-based tactics, random maps and foes. Separate from Grindstone and shares no
 - The signing key is not in this repo, on purpose. The owner has it.
 - If a change to `rules.js` alters what any move does, raise RULES in `match.js`, or two people on different versions will disagree about the board.
 - `test/app.cjs`: the hub with a stand-in for the app's side.
+
+## v1.0: turn alerts
+- `TurnJob.java` looks at each match's `turn` (and `next`, for rematches) while the app is closed: about every 15 minutes, plus 1, 2, 4 and 8 minutes after leaving. `Turns.java` decides what's worth an alert. The page tells it which matches there are (`App.watch`) and what's been shown (`App.saw`).
+- Everything the page asks of the app goes through `can('name')`, because older APKs stay installed. New bridge methods need the same. On a new APK raise versionCode and `build()` together (build.mjs checks); older apps then show an Update notice.

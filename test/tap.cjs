@@ -5,7 +5,7 @@ const path = require('path');
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: 390, height: 800 }, hasTouch: true });
   const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
-  await p.goto('file://' + path.resolve(__dirname, '../dist/Skirmish_v0.9.html') + ('#hq'));
+  await p.goto('file://' + path.resolve(__dirname, '../dist/Skirmish_v1.0.html') + ('#hq'));
   await p.waitForTimeout(800); await p.screenshot({ path: '/tmp/menu.png' });
   await p.click('#go'); await p.click('#fight'); await p.click('#begin');
   const ready = () => p.waitForFunction(() => document.querySelector('#actions button[data-a=end]'), null, { timeout: 90000 });

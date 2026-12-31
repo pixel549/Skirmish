@@ -5,7 +5,7 @@ const path = require('path');
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: 390, height: 800 }, deviceScaleFactor: 2 });
   const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
-  await p.goto('file://' + path.resolve(__dirname, '../dist/Skirmish_v0.9.html') + ('#hq'));
+  await p.goto('file://' + path.resolve(__dirname, '../dist/Skirmish_v1.0.html') + ('#hq'));
   await p.waitForTimeout(1500); await p.screenshot({ path: '/tmp/s0.png' });
   await p.click('#go'); await p.click('#fight'); await p.click('#begin'); await p.waitForTimeout(9000); await p.screenshot({ path: '/tmp/s1.png' });
   await p.click('#fast'); await p.click('#auto');
