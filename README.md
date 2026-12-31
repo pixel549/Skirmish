@@ -33,3 +33,9 @@ Turn-based tactics, random maps and foes. Separate from Grindstone and shares no
 - Text from the other phone is checked in `match.js` (`readPlayer`, `board`) before it reaches the page. Keep it that way.
 - `database.rules.json` goes in the database's Rules tab. `DB=https://... SITE=https://... node build.mjs` bakes in the addresses; `DB= node build.mjs` leaves it out, so the game asks once and passes it along in links; `test/online.cjs` needs that build, copied to dist/index.html. index.html at the top is what the website serves.
 - Tests: `test/online.cjs` (two browsers, a whole match, with a closed tab, lost signal and a missed turn) and `test/fingers.cjs` (the screens by touch). Both use `test/mockdb.cjs`, which needs `npm i targaryen@3` somewhere and `TARGARYEN=` pointing at it.
+
+## v0.9: the Android app
+- `android/` is a thin window onto the website, so changes to the game reach the app without a new APK. The copy of index.html inside is only used if the site can't be reached. A new APK is only needed when `android/` changes: raise versionCode, run `android/build.sh`, update APK in build.mjs.
+- The signing key is not in this repo, on purpose. The owner has it.
+- If a change to `rules.js` alters what any move does, raise RULES in `match.js`, or two people on different versions will disagree about the board.
+- `test/app.cjs`: the hub with a stand-in for the app's side.

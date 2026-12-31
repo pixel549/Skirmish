@@ -4,6 +4,8 @@ const HOST = /^https:\/\/[a-z0-9-]+\.(firebaseio\.com|[a-z0-9-]+\.firebasedataba
 export function cleanDb(text) { const t = String(text || '').trim().replace(/\/+$/, ''); return HOST.test(t) || LOCAL.test(t) ? t : null; }
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no 0/O, 1/I/L
 export const cleanCode = (t) => { const c = String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return c.length === 6 && [...c].every((q) => LETTERS.includes(q)) ? c : null; };
+// the code in whatever someone pasted: the code itself, a link, or the whole message
+export const findCode = (t) => { const s = String(t || ''), m = s.match(/[#&]m=([A-Za-z0-9]{6})\b/) || s.match(/code\s+([A-Za-z0-9]{6})\b/i); return cleanCode(m ? m[1] : s); };
 export const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map((n) => LETTERS[n % LETTERS.length]).join('');
 export const NOW = { '.sv': 'timestamp' };
 export async function peek(db, code, path) { const r = await fetch(`${db}/rooms/${code}/${path}.json`); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }

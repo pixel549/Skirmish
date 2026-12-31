@@ -2,8 +2,8 @@
 import * as R from './rules.js';
 import { View, HATCH } from './view.js';
 import { sfx, muted, setMuted } from './sfx.js';
-import { Match, other, readPlayer, writePlayer } from './match.js';
-import { NOW, cleanCode, cleanDb, newCode, peek } from './net.js';
+import { Match, RULES, other, readPlayer, writePlayer } from './match.js';
+import { NOW, cleanCode, cleanDb, findCode, newCode, peek } from './net.js';
 
 const $ = (s) => document.querySelector(s);
 const view = new View($('#board'), $('#marks'));
@@ -294,13 +294,15 @@ $('#wide').onclick = () => { const mid = Math.min(view.home, 17), at = view.dist
 $('#menu').onclick = () => { if (match) return lobby(); S = null; setup(); };
 
 // ---------- playing a mate online ----------
+// inside the Android app (android/): { share(text), copy(text), code() }
+const App = window.SkirmishApp || null, APK = typeof __APK__ === 'string' ? __APK__ : '';
 const DB = typeof __DB__ === 'string' ? __DB__ : '', SITE = typeof __SITE__ === 'string' ? __SITE__ : '';
 const db = () => DB || store.get().db || '', saved = () => store.get().matches || {}, keep = (code, v) => { const m = saved(); if (v) m[code] = { ...m[code], ...v }; else delete m[code]; store.set({ matches: m }); };
 const link = (code) => `${/^https?:$/.test(location.protocol) && !/claude/.test(location.hostname) ? location.origin + location.pathname : SITE}#m=${code}${DB ? '' : '&db=' + encodeURIComponent(db())}`;
 const invite = (why, small) => `<button data-net="${why}" class="${small ? '' : 'big blue'}">Tell ${match.at === 'wait' ? 'a mate' : match.them}${small ? '<small>send a link</small>' : ''}</button>`;
 async function nudge(b) {
   const t = match.at === 'wait' ? 'Fancy a Skirmish? Match code ' + match.code : `Skirmish: ${b.dataset.net === 'Your turn' ? 'your turn' : 'pick your kits'} (match ${match.code})`, url = link(match.code);
-  try { if (navigator.share) await navigator.share({ text: t, url }); else { await navigator.clipboard.writeText(t + ' ' + url); b.textContent = 'Link copied'; } } catch (e) { if (e.name !== 'AbortError') b.textContent = 'Code: ' + match.code; }
+  try { if (App) return App.share(t + '\n' + url); if (navigator.share) await navigator.share({ text: t, url }); else { await navigator.clipboard.writeText(t + ' ' + url); b.textContent = 'Link copied'; } } catch (e) { if (e.name !== 'AbortError') b.textContent = 'Code: ' + match.code; }
 }
 function leave() { if (match) { match.close(); match = null; } side = 'hero'; active = null; sure = false; view.me = 'hero'; document.body.classList.remove('online'); document.title = 'Skirmish'; if (/m=/.test(location.hash)) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* fine */ } }
 const spare = () => R.alive(S, side).filter((u) => u.ap > 1);
@@ -316,11 +318,12 @@ function lobby(msg = '') {
   const g = gen, L = Object.entries(saved()).sort((a, b) => b[1].at - a[1].at), known = {}; let drop = null;
   const draw = () => {
     const held = { name: $('#name')?.value, code: $('#code')?.value };
-    $('#sheet').innerHTML = `<h1>Online</h1>${msg ? `<p class="warn">${msg}</p>` : ''}${db() ? '' : '<p>First time here: paste the database address.<input id="db" placeholder="https://\u2026firebasedatabase.app" autocapitalize="off" autocomplete="off" spellcheck="false"><button id="setdb">Save</button></p>'}
+    $('#sheet').innerHTML = `<h1>${App ? 'Skirmish' : 'Online'}</h1>${msg ? `<p class="warn">${msg}</p>` : ''}${db() ? '' : '<p>First time here: paste the database address.<input id="db" placeholder="https://\u2026firebasedatabase.app" autocapitalize="off" autocomplete="off" spellcheck="false"><button id="setdb">Save</button></p>'}
       <label class="row">Your name <input id="name" maxlength="14" value="" autocomplete="off"></label>
       ${L.length ? `<div class="list">${L.map(([c, m]) => `<div class="row"><button data-open="${c}" class="${known[c] === 'Your turn' || known[c] === 'Pick your kits' ? 'on' : ''}"><b>${m.name || 'No one yet'}</b><small>${c} \u00B7 ${known[c] || '\u2026'}</small></button><button data-drop="${c}">${drop === c ? (/Finished|gone|No one/.test(known[c] || '') ? 'Remove?' : 'Give up?') : '\u2715'}</button></div>`).join('')}</div>` : ''}
-      <button class="big" id="new">New match</button>
-      <div class="row"><input id="code" placeholder="Match code" maxlength="7" autocapitalize="characters" autocomplete="off"><button id="join">Join</button></div><button id="solo">Back</button>`;
+      <button class="big" id="new">Start a match<small>get a code to share</small></button>
+      <div class="join"><b>Got a code?</b><div class="row"><input id="code" placeholder="Type or paste it" autocapitalize="characters" autocomplete="off" spellcheck="false"><button id="join">Join</button></div></div>
+      ${SITE && APK ? `<button id="spread">${App ? 'Send a mate the app' : 'Get the Android app'}</button> ` : ''}<button id="solo">${App ? 'Play the computer' : 'Back'}</button>`;
     $('#name').value = held.name ?? store.get().name ?? ''; $('#code').value = held.code || '';
   };
   draw(); $('#sheet').hidden = false; $('#sheet').scrollTop = 0;
@@ -332,13 +335,14 @@ function lobby(msg = '') {
     const b = e.target.closest('button'); if (!b) return; const name = $('#name').value.replace(/[<>&"'\\]/g, '').trim();
     if (name) store.set({ name });
     if (b.id === 'solo') { S = null; return setup(); }
+    if (b.id === 'spread') { if (App) return App.share('Get Skirmish and I\u2019ll fight you:\n' + SITE + '#get'); return getApp(); }
     if (b.id === 'setdb') { const a = cleanDb($('#db').value); if (!a) { msg = 'That isn\u2019t a Firebase database address. It starts with https:// and ends in firebaseio.com or firebasedatabase.app.'; return draw(); } store.set({ db: a }); return lobby(); }
     if (b.dataset.drop) { const c = b.dataset.drop; if (drop !== c) { drop = c; return draw(); } if (!/Finished|gone/.test(known[c] || '')) fetch(`${db()}/rooms/${c}.json`, { method: 'PATCH', body: JSON.stringify({ quit: saved()[c].side, turn: 'over' }) }).catch(() => {}); keep(c, null); return lobby(); }
     if (!db()) { msg = 'It needs the database address first.'; return draw(); }
     if (b.dataset.open) return open(b.dataset.open);
     if (b.id === 'new' || b.id === 'join') {
       if (!name) { msg = 'Put your name in first, so they know who it is.'; return draw(); }
-      if (b.id === 'new') return setup({}); const c = cleanCode($('#code').value); if (!c) { msg = 'Codes are six letters and numbers.'; return draw(); } b.disabled = true; visit(c);
+      if (b.id === 'new') return setup({}); const c = findCode($('#code').value); if (!c) { msg = 'Codes are six letters and numbers, like K7PQ4M.'; return draw(); } b.disabled = true; visit(c);
     }
   };
 }
@@ -347,6 +351,7 @@ async function visit(code) {
   if (saved()[code]) return open(code); let p; const g = gen;
   try { p = await peek(db(), code, 'p'); } catch (e) { return lobby('Couldn\u2019t reach the database. Check your connection and try again.'); }
   if (g !== gen) return; const A = readPlayer(p?.hero), B = readPlayer(p?.foe); if (!A) return lobby(`There\u2019s no match called ${code}.`);
+  if (A.v !== RULES) return lobby('That match was made with a different version of the game. Close Skirmish fully and open it again on both phones, then start a new one.');
   if (!B) { if (store.get().name) return setup({ code, foe: A }); return ask(code, A); }
   $('#sheet').innerHTML = `<h1>Who are you?</h1><p>This match already has two players. If you\u2019re one of them, carry on from here.</p><button class="big" data-as="hero">${A.name}</button><button class="big" data-as="foe">${B.name}</button><button id="no">Neither</button>`; $('#sheet').hidden = false;
   $('#sheet').onclick = (e) => { const as = e.target.dataset.as; if (as) { keep(code, { side: as, at: Date.now(), name: (as === 'hero' ? B : A).name }); open(code); } else if (e.target.id === 'no') lobby(); };
@@ -372,8 +377,8 @@ function open(code) {
     phase: (name, board) => {
       if (match !== here) return; if (name === 'gone') return lobby(`Match ${code} isn\u2019t there any more.`);
       if (name === 'wait') {
-        $('#sheet').innerHTML = `<h1>${code}</h1><p>Send this to whoever you want to play. It starts when they\u2019ve picked a squad, and you don\u2019t have to wait here.</p>${invite('join')}<button id="stop">Back</button>`; $('#sheet').hidden = false;
-        $('#sheet').onclick = (e) => { const b = e.target.closest('button'); if (b?.id === 'stop') lobby(); else if (b) nudge(b); }; return;
+        $('#sheet').innerHTML = `<h1>${code}</h1><p>Send this to whoever you want to play. It starts when they\u2019ve picked a squad, and you don\u2019t have to wait here.</p>${invite('join')}<button id="copy">Copy code</button> <button id="stop">Back</button>`; $('#sheet').hidden = false;
+        $('#sheet').onclick = (e) => { const b = e.target.closest('button'); if (b?.id === 'stop') lobby(); else if (b?.id === 'copy') { if (App) App.copy(code); else navigator.clipboard?.writeText(code).catch(() => {}); b.textContent = 'Copied'; } else if (b) nudge(b); }; return;
       }
       keep(code, { name: match.them }); gen++; S = board; busy = false; sel = null; mode = null; if (seated) { view.me = side; } else { view.seat(side); seated = true; } const d = view.dist, first = $('#hud').hidden; view.load(S); if (!first) view.dist = d; $('#sheet').hidden = true; $('#hud').hidden = false;
       if (name === 'kits') { const kept = store.get().kits || {}; for (const u of heroes()) if (kept[u.kind] && R.LOADOUTS[u.kind]) { R.equip(S, u, kept[u.kind]); view.swap(u); } view.sync(); eyed = null; scouting = heroes()[0]; title(); scout(); }
@@ -398,8 +403,20 @@ function result() {
     $('#sheet').onclick = (e) => { if (e.target.id === 'stop') lobby(); else if (e.target.id === 'rematch') { const next = cleanCode(match.room.data?.next); if (next) visit(next); else setup({ from }); } };
   }, 900);
 }
+// how to get the app, and what Android will say about it
+function getApp(code) {
+  $('#hud').hidden = true; $('#sheet').hidden = false;
+  $('#sheet').innerHTML = `<h1>Get the app</h1><p>Android only. On an iPhone or a computer, play in the browser instead: it\u2019s the same game and you can still play each other.</p><a class="big" href="${SITE + APK}" download>Download</a><p>Open the file when it\u2019s done. Android will ask to allow installs from your browser: allow it, go back, and tap Install. If Play Protect says it doesn\u2019t know the app, look for <b>More details</b>, then <b>Install anyway</b>. That\u2019s normal for anything not from the Play Store.</p><button id="web">Play in the browser</button>`;
+  $('#sheet').onclick = (e) => { if (e.target.id === 'web') { if (code) visit(code); else lobby(); } };
+}
+// a link opened in an Android browser could go either way
+function either(code) {
+  const back = encodeURIComponent(SITE + '#get'); $('#sheet').innerHTML = `<h1>${code}</h1><p>You\u2019ve been sent a match.</p><a class="big blue" href="intent://m/${code}#Intent;scheme=skirmish;package=dev.jake.skirmish;S.browser_fallback_url=${back};end">Open in the app</a><button class="big" id="web">Play in the browser</button><button id="get">Get the app</button>`;
+  $('#sheet').onclick = (e) => { if (e.target.id === 'web') visit(code); else if (e.target.id === 'get') getApp(code); };
+}
 // #m=CODE opens a match
-function arrive() { const q = new URLSearchParams(location.hash.slice(1)), code = cleanCode(q.get('m')), a = cleanDb(q.get('db')); if (!code) return false; if (a && !DB) store.set({ db: a }); if (!db()) { lobby('That link is missing the database address.'); return true; } S = S || R.newFight(1, FOURSOME, 1); view.load(S); $('#hud').hidden = true; $('#sheet').hidden = false; visit(code); return true; }
+function arrive() { if (location.hash === '#get' && SITE && APK) { S = S || R.newFight(1, FOURSOME, 1); view.load(S); getApp(); return true; } const q = new URLSearchParams(location.hash.slice(1)), code = cleanCode(q.get('m')), a = cleanDb(q.get('db')); if (!code) return false; if (a && !DB) store.set({ db: a }); if (!db()) { lobby('That link is missing the database address.'); return true; } S = S || R.newFight(1, FOURSOME, 1); view.load(S); $('#hud').hidden = true; $('#sheet').hidden = false; if (!App && APK && /Android/.test(navigator.userAgent) && !saved()[code]) either(code); else visit(code); return true; }
+if (App) { window.openCode = (c) => { const code = cleanCode(c); if (code && !(match && match.code === code)) { if (!db()) lobby(); else visit(code); } }; window.goBack = () => { if (!$('#sheet').hidden && $('#new') && $('#code')) return false; lobby(); return true; }; }
 window.addEventListener('hashchange', arrive);
 
 // one finger: tap, or slide the view; two: zoom and turn. A mouse turns with the right button.
@@ -417,4 +434,4 @@ const up = (e) => { if (!fingers.delete(e.pointerId)) return; if (e.type === 'po
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('wheel', (e) => { view.dist = near(view.dist + e.deltaY * 0.01); e.preventDefault(); }, { passive: false });
 window.FACES_ = () => Object.fromEntries(R.LOOKS.map((k) => [k, FACES[k]])); window.GAME = { R, get sel() { return sel; }, view, set depth(d) { depth = d; }, next: advance, get S() { return S; }, get match() { return match; }, get active() { return active; }, tap, fixed(sd, size, quiet) { $('#sheet').hidden = true; document.body.classList.remove('scouting'); $('#prep').innerHTML = ''; gen++; S = R.newFight(sd, party, 1, form, size); view.load(S); busy = false; sel = null; if (!quiet) advance(); return S; } };   // for the tests
-if (!arrive()) setup();
+if (App) { lobby(); const c = App.code(); if (c) window.openCode(c); } else if (!arrive()) setup();

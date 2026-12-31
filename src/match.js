@@ -8,6 +8,8 @@
 // player last started a turn, which is where a replay begins.
 import * as R from './rules.js';
 import { Room, NOW } from './net.js';
+// both phones must play by the same rules: raise this whenever rules.js changes what a move does
+export const RULES = 1;
 const slot = (n) => 'm' + String(n).padStart(4, '0');
 export const other = (side) => (side === 'hero' ? 'foe' : 'hero');
 // everything below comes from someone else's phone, so check it before using it
@@ -15,10 +17,10 @@ export function readPlayer(text) {
   try {
     const o = JSON.parse(text), K = Object.keys(R.CLASSES), squad = o.s; if (!Array.isArray(squad) || squad.length !== 4 || new Set(squad).size !== 4 || !squad.every((k) => K.includes(k))) return null;
     const form = {}, used = new Set(); for (const k of squad) { const [x, y] = o.f[k]; if (![x, y].every((q) => Number.isInteger(q) && q >= 0 && q < R.FORM) || used.has(x + ',' + y)) return null; used.add(x + ',' + y); form[k] = [x, y]; }
-    return { name: String(o.n || 'Someone').replace(/[<>&"'\\]/g, '').slice(0, 14) || 'Someone', squad, form };
+    return { v: o.v || 1, name: String(o.n || 'Someone').replace(/[<>&"'\\]/g, '').slice(0, 14) || 'Someone', squad, form };
   } catch (e) { return null; }
 }
-export const writePlayer = (name, squad, form) => JSON.stringify({ n: name, s: squad, f: form });
+export const writePlayer = (name, squad, form) => JSON.stringify({ v: RULES, n: name, s: squad, f: form });
 const board = (text) => { if (typeof text !== 'string') return null; const i = text.indexOf('|'), body = text.slice(i + 1); if (i < 1 || /[<>&\\]/.test(body)) return null; try { return { n: +text.slice(0, i), text: body, S: R.unpack(body) }; } catch (e) { return null; } };
 const parse = (text) => { try { const o = JSON.parse(text); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
 
