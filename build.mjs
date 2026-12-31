@@ -1,7 +1,7 @@
 // Builds the one-file game: dist/Skirmish_v<version>.html
 import { build } from 'esbuild';
 import fs from 'fs';
-const VERSION = '1.1';
+const VERSION = '1.2';
 // where online matches are kept, and where the game lives. Set by: DB=https://... SITE=https://... node build.mjs
 const DB = process.env.DB ?? 'https://skirmish-134eb-default-rtdb.asia-southeast1.firebasedatabase.app', SITE = process.env.SITE ?? 'https://pixel549.github.io/Skirmish/';
 // the Android app offered for download (android/build.sh makes it). It loads the site, so it rarely needs a new one.

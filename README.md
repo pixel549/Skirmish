@@ -55,3 +55,9 @@ Turn-based tactics, random maps and foes. Separate from Grindstone and shares no
 - `howTo()` in `main.js` is the How to play page. Keep it in step with the rules.
 - `node test/notes.cjs` photographs all of this.
 - The computer game still goes one fighter at a time.
+
+## v1.2: a passive for every kit
+- `pas` in `LOADOUTS` is the name and wording; `is(u, 'rogue:poison')` is how the rules ask who has it; anything a passive has to remember lives in `NOTES`, so it travels with the board. `test/rules.mjs` has one scene per passive and fails if a kit is missing one.
+- `heal()` is the only way to heal (poison halves it). `reloadCost(u)`, not a bare 2. `view.spy()` shows a Trapper the enemy traps nearby.
+- RULES is 3: unfinished v1.1 matches can't be carried on.
+- Balance: `node test/duel.mjs 1800 seed=100000` (one fighter at a time) and `node test/versus.mjs 2500 kits` (the online order). The computer plays both sides, so treat anything within 5% of 50 as fine and don't read much into trap kits.

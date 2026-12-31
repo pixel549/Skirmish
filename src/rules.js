@@ -110,8 +110,8 @@ export const STANCES = {
 };
 export const CLASSES = {
   vanguard: { name: 'Vanguard', hp: 38, move: 1, init: 4, armour: 2, weapon: 'sword', off: 'shield', skill: 'shove', head: 'helm', body: 'armour', stance: 'defend' },
-  reaver: { name: 'Reaver', hp: 44, move: 1, init: 5, armour: 1, weapon: 'axe', skill: 'shove', body: 'armour', stance: 'retal' },
-  rogue: { name: 'Rogue', hp: 35, move: 1.34, init: 9, armour: 1, weapon: 'daggers', off: 'blade', skill: 'dash', body: 'light', stance: 'slip' },
+  reaver: { name: 'Reaver', hp: 46, move: 1, init: 5, armour: 1, weapon: 'axe', skill: 'shove', body: 'armour', stance: 'retal' },
+  rogue: { name: 'Rogue', hp: 37, move: 1.34, init: 9, armour: 1, weapon: 'daggers', off: 'blade', skill: 'dash', body: 'light', stance: 'slip' },
   ranger: { name: 'Ranger', hp: 26, move: 1, init: 7, armour: 0, weapon: 'bow', skill: 'pin', body: 'light', stance: 'watch' },
   gunslinger: { name: 'Gunslinger', hp: 35, move: 1, init: 8, armour: 0, weapon: 'pistol', skill: 'fan', body: 'coat', hat: 'tricorn', stance: 'quick' },
   marksman: { name: 'Marksman', hp: 19, move: 1, init: 3, armour: 0, weapon: 'rifle', skill: 'steady', body: 'coat', hat: 'hood', stance: null },
@@ -123,60 +123,65 @@ export const CLASSES = {
 // Loadouts, chosen once you've seen the map. hp and ap change the class's own numbers; block halves the first hit each round.
 export const LOADOUTS = {
   vanguard: [
-    { id: 'sword', name: 'Sword and shield', weapon: 'sword', hp: -2, block: true, skills: ['shove', 'swipe', 'taunt'], tip: 'All-rounder. Blocks, and swipes at crowds.' },
-    { id: 'spear', name: 'Sword and spear', weapon: 'spear', hp: -4, dm: 1, skills: ['shove', 'thrust', 'throw', 'taunt'], tip: 'Reach. Attacks from 2 tiles away, or throws the spear and runs after it.' },
-    { id: 'shields', name: 'Twin shields', weapon: 'shields', hp: 14, ap: 0, dm: 2, block: true, skills: ['shove', 'heave', 'slam', 'bunker', 'taunt'], tip: 'No normal attack. Throws people into things and refuses to die.' },
+    { id: 'sword', name: 'Sword and shield', weapon: 'sword', hp: -2, block: true, skills: ['shove', 'swipe', 'taunt'], tip: 'All-rounder. Blocks, and swipes at crowds.', pas: { name: 'Shieldwall', tip: 'Friends beside you count as in half cover.' } },
+    { id: 'spear', name: 'Sword and spear', weapon: 'spear', hp: -4, dm: 1, skills: ['shove', 'thrust', 'throw', 'taunt'], tip: 'Reach. Attacks from 2 tiles away, or throws the spear and runs after it.', pas: { name: 'Keep off', tip: 'The first enemy to step into your reach each round gets poked.' } },
+    { id: 'shields', name: 'Twin shields', weapon: 'shields', hp: 14, ap: 0, dm: 2, block: true, skills: ['shove', 'heave', 'slam', 'bunker', 'taunt'], tip: 'No normal attack. Throws people into things and refuses to die.', pas: { name: 'Immovable', tip: 'Can\u2019t be shoved or dragged.' } },
   ],
   reaver: [
-    { id: 'axe', name: 'Great axe', weapon: 'axe', dm: 1, skills: ['leap', 'whirl'], tip: 'Big hits, and one big hit all round.' },
-    { id: 'hatchets', name: 'Twin hatchets', weapon: 'hatchet', dm: 1, hp: -4, ap: 1, skills: ['leap', 'toss'], tip: 'Lots of quick chops, and one to throw.' },
-    { id: 'maul', name: 'Maul', weapon: 'maul', skills: ['leap', 'quake'], tip: 'Wrecks scenery, and splits the ground.' },
-    { id: 'hook', name: 'Chain hook', weapon: 'sickle', skills: ['leap', 'drag'], tip: 'Pulls people off their perch, or through a fire.' },
+    { id: 'axe', name: 'Great axe', weapon: 'axe', dm: 2, skills: ['leap', 'whirl'], tip: 'Big hits, and one big hit all round.', pas: { name: 'Next!', tip: 'A kill gives you 2 AP back.' } },
+    { id: 'hatchets', name: 'Twin hatchets', weapon: 'hatchet', dm: 1, hp: -9, ap: 1, skills: ['leap', 'toss'], tip: 'Lots of quick chops, and one to throw.', pas: { name: 'Rhythm', tip: 'Each hit in a row on the same target does 1 more damage, up to +3.' } },
+    { id: 'maul', name: 'Maul', weapon: 'maul', hp: 2, skills: ['leap', 'quake'], tip: 'Wrecks scenery, and splits the ground.', pas: { name: 'Can opener', tip: 'Your hits ignore armour.' } },
+    { id: 'hook', name: 'Chain hook', weapon: 'sickle', skills: ['leap', 'drag'], tip: 'Pulls people off their perch, or through a fire.', pas: { name: 'Off balance', tip: '+3 damage to anyone you\u2019ve dragged this turn.' } },
   ],
   rogue: [
-    { id: 'daggers', name: 'Daggers', weapon: 'daggers', dm: 3, fl: ['backstab'], skills: ['dash'], tip: 'Double damage from behind. Watch which way they\u2019re facing.' },
-    { id: 'poison', name: 'Smoke and poison', weapon: 'daggers', dm: 2, fl: ['venom'], skills: ['dash', 'smoke'], tip: 'Every hit poisons: 3 damage a turn for 2 turns.' },
-    { id: 'trapper', name: 'Trapper', weapon: 'daggers', dm: 3, hp: -2, skills: ['dash', 'trap', 'snare'], tip: 'Enemies can\u2019t see your traps.' },
-    { id: 'garrotte', name: 'Garrotte', weapon: 'daggers', dm: 3, skills: ['dash', 'garrotte'], tip: 'Takes one enemy out of the fight for a turn.' },
+    { id: 'daggers', name: 'Daggers', weapon: 'daggers', dm: 3, fl: ['backstab'], skills: ['dash'], tip: 'Double damage from behind. Watch which way they\u2019re facing.', pas: { name: 'Unseen', tip: 'Watch and Long watch can\u2019t touch you.' } },
+    { id: 'poison', name: 'Smoke and poison', weapon: 'daggers', dm: 2, fl: ['venom'], skills: ['dash', 'smoke'], tip: 'Poison does 3 damage a turn for 2 turns.', pas: { name: 'Venom', tip: 'Every hit poisons, and poisoned enemies get half healing.' } },
+    { id: 'trapper', name: 'Trapper', weapon: 'daggers', dm: 3, hp: -2, skills: ['dash', 'trap', 'snare'], tip: 'Enemies can\u2019t see your traps.', pas: { name: 'Trap sense', tip: 'You see enemy traps within 3 tiles. Traps and spikes can\u2019t hurt you.' } },
+    { id: 'garrotte', name: 'Garrotte', weapon: 'daggers', dm: 3, skills: ['dash', 'garrotte'], tip: 'Takes one enemy out of the fight for a turn.', pas: { name: 'In the weeds', tip: 'In long grass, nobody more than 5 tiles away can target you.' } },
   ],
   ranger: [
-    { id: 'longbow', name: 'Longbow', weapon: 'longbow', skills: ['pin', 'volley'], tip: 'Reaches 9 tiles, and rains arrows.' },
-    { id: 'fire', name: 'Fire arrows', weapon: 'firebow', skills: ['pin', 'flare'], tip: 'Weak arrows, but everything they touch burns.' },
-    { id: 'shortbow', name: 'Shortbow', weapon: 'shortbow', ap: 1, dm: 1, skills: ['pin'], tip: 'Quick shots for 2 AP, up to 5 tiles.' },
-    { id: 'hound', name: 'Hunting hound', weapon: 'bow', hp: -6, pet: 'hound', skills: ['pin'], tip: 'Brings a dog with its own turn.' },
+    { id: 'longbow', name: 'Longbow', weapon: 'longbow', skills: ['pin', 'volley'], tip: 'Reaches 9 tiles, and rains arrows.', pas: { name: 'Long shot', tip: '+1 damage for every 4 tiles to the target.' } },
+    { id: 'fire', name: 'Fire arrows', weapon: 'firebow', skills: ['pin', 'flare'], tip: 'Weak arrows, but everything they touch burns.', pas: { name: 'Fireproof', tip: 'You can\u2019t be set alight.' } },
+    { id: 'shortbow', name: 'Shortbow', weapon: 'shortbow', hp: 3, ap: 1, dm: 1, skills: ['pin'], tip: 'Quick shots for 2 AP, up to 5 tiles.', pas: { name: 'Light feet', tip: 'The first tile you walk after shooting is free.' } },
+    { id: 'hound', name: 'Hunting hound', weapon: 'bow', hp: -6, pet: 'hound', skills: ['pin'], tip: 'Brings a dog with its own turn.', pas: { name: 'Good dog', tip: '+10% to hit anyone beside your hound.' } },
   ],
   gunslinger: [
-    { id: 'six', name: 'Six-shooter', weapon: 'pistol', dm: 1, skills: ['fan', 'ricochet'], tip: 'Trick shots round corners.' },
-    { id: 'twin', name: 'Twin pistols', weapon: 'pistols', dm: 1, skills: ['fan'], tip: 'Every attack shoots twice, at two people if it can.' },
-    { id: 'sawnoff', name: 'Sawn-off', weapon: 'sawnoff', dm: 2, skills: ['fan'], tip: 'Two tiles\u2019 range. Knocks people flying.' },
-    { id: 'duellist', name: 'Duellist', weapon: 'pistol', dm: 1, skills: ['fan', 'duel'], tip: 'Single out one enemy for extra damage, both ways.' },
+    { id: 'six', name: 'Six-shooter', weapon: 'pistol', dm: 2, skills: ['fan', 'ricochet'], tip: 'Trick shots round corners.', pas: { name: 'Last bullet', tip: 'The last round in the gun always crits if it hits.' } },
+    { id: 'twin', name: 'Twin pistols', weapon: 'pistols', hp: 3, dm: 1, skills: ['fan'], tip: 'Every attack shoots twice, at two people if it can.', pas: { name: 'Fast hands', tip: 'Reloading costs 1 AP.' } },
+    { id: 'sawnoff', name: 'Sawn-off', weapon: 'sawnoff', dm: 2, skills: ['fan'], tip: 'Two tiles\u2019 range. Knocks people flying.', pas: { name: 'Spare shell', tip: 'A kill reloads one shell.' } },
+    { id: 'duellist', name: 'Duellist', weapon: 'pistol', dm: 1, skills: ['fan', 'duel'], tip: 'Single out one enemy for extra damage, both ways.', pas: { name: 'One on one', tip: '+15% to hit an enemy with no friends within 3 tiles.' } },
   ],
   marksman: [
-    { id: 'rifle', name: 'Long rifle', weapon: 'rifle', dm: -1, fl: ['settled'], skills: ['steady', 'lane'], tip: '+2 range on turns you haven\u2019t moved.' },
-    { id: 'pierce', name: 'Piercing rounds', weapon: 'piercer', skills: ['steady', 'pierce', 'lane'], tip: 'Half cover means nothing.' },
-    { id: 'spotter', name: 'Spotter', weapon: 'rifle', dm: -1, skills: ['steady', 'spot', 'lane'], tip: 'Strips an enemy\u2019s cover for the whole squad.' },
-    { id: 'carbine', name: 'Carbine', weapon: 'carbine', ap: 1, dm: 1, skills: ['steady', 'lane'], tip: 'Fine up close. Reaches 7 tiles.' },
+    { id: 'rifle', name: 'Long rifle', weapon: 'rifle', dm: -1, skills: ['steady', 'lane'], tip: 'The longest reach, and a second shot is a better one.', pas: { name: 'Dialled in', tip: 'Miss someone and your next shot at them gets +20%.' } },
+    { id: 'pierce', name: 'Piercing rounds', weapon: 'piercer', skills: ['steady', 'pierce', 'lane'], tip: 'Half cover means nothing.', pas: { name: 'Demolisher', tip: 'Your shots do double damage to scenery.' } },
+    { id: 'spotter', name: 'Spotter', weapon: 'rifle', dm: -1, skills: ['steady', 'spot', 'lane'], tip: 'Strips an enemy\u2019s cover for the whole squad.', pas: { name: 'Called shot', tip: 'Anyone you hit is marked: the next friend to attack them ignores their cover.' } },
+    { id: 'carbine', name: 'Carbine', weapon: 'carbine', ap: 1, dm: 1, skills: ['steady', 'lane'], tip: 'Fine up close. Reaches 7 tiles.', pas: { name: 'Close quarters', tip: '+15% to hit anyone within 2 tiles.' } },
   ],
   sapper: [
-    { id: 'scatter', name: 'Scattergun', weapon: 'shotgun', skills: ['grenade', 'breach'], tip: 'Walls are a suggestion.' },
-    { id: 'demo', name: 'Demolitions', weapon: 'pistol', hp: -4, skills: ['grenade', 'charge', 'keg', 'roll'], tip: 'Charges, barrels, and barrels that roll.' },
-    { id: 'engineer', name: 'Engineer', weapon: 'pistol', skills: ['grenade', 'build', 'turret'], tip: 'Brings the cover, and a gun to put behind it.' },
-    { id: 'flamer', name: 'Flamethrower', weapon: 'flamer', fl: ['volatile'], skills: ['grenade', 'flame'], tip: 'Burns whole groups. If fire kills you, you explode.' },
+    { id: 'scatter', name: 'Scattergun', weapon: 'shotgun', hp: 2, skills: ['grenade', 'breach'], tip: 'Walls are a suggestion.', pas: { name: 'Shrapnel', tip: 'Scenery you break does 4 damage to everyone else beside it.' } },
+    { id: 'demo', name: 'Demolitions', weapon: 'pistol', hp: -4, skills: ['grenade', 'charge', 'keg', 'roll'], tip: 'Charges, barrels, and barrels that roll.', pas: { name: 'Used to it', tip: 'Explosions do you half damage.' } },
+    { id: 'engineer', name: 'Engineer', weapon: 'pistol', hp: -2, skills: ['grenade', 'build', 'turret'], tip: 'Brings the cover, and a gun to put behind it.', pas: { name: 'Running repairs', tip: 'Cover and turrets beside you are patched up each turn.' } },
+    { id: 'flamer', name: 'Flamethrower', weapon: 'flamer', skills: ['grenade', 'flame'], tip: 'Burns whole groups, and keeps them busy.', pas: { name: 'Smoulder', tip: 'Burning enemies within 4 tiles start their turn with 1 less AP.' } },
   ],
   mage: [
-    { id: 'fire', name: 'Fire', weapon: 'staff', skills: ['fireball', 'flamewall'], tip: 'Burn it all.' },
-    { id: 'frost', name: 'Frost', weapon: 'staff', skills: ['freeze', 'icewall'], tip: 'Slows enemies, bridges water, blocks the way.' },
-    { id: 'storm', name: 'Storm', weapon: 'staff', skills: ['chain'], tip: 'Lightning that jumps. Look for wet feet.' },
-    { id: 'earth', name: 'Earth', weapon: 'staff', hp: 2, skills: ['raise', 'lower', 'boulder'], tip: 'Reshapes the map.' },
+    { id: 'fire', name: 'Fire', weapon: 'staff', skills: ['fireball', 'flamewall'], tip: 'Burn it all.', pas: { name: 'Kindling', tip: 'Gain 1 MP when an enemy catches fire.' } },
+    { id: 'frost', name: 'Frost', weapon: 'staff', skills: ['freeze', 'icewall'], tip: 'Slows enemies, bridges water, blocks the way.', pas: { name: 'Cold shoulder', tip: 'Anyone who attacks you by hand is chilled: 2 less AP next turn.' } },
+    { id: 'storm', name: 'Storm', weapon: 'staff', hp: -2, skills: ['chain'], tip: 'Lightning that jumps. Look for wet feet.', pas: { name: 'Conductor', tip: '+1 damage to anyone in water or wearing armour.' } },
+    { id: 'earth', name: 'Earth', weapon: 'staff', hp: 2, skills: ['raise', 'lower', 'boulder'], tip: 'Reshapes the map.', pas: { name: 'Sure footing', tip: 'Climbing costs you nothing extra.' } },
   ],
   cleric: [
-    { id: 'mace', name: 'Mace and shield', weapon: 'club', block: true, fl: ['leech'], skills: ['mend'], tip: 'Every hit heals whoever nearby needs it most.' },
-    { id: 'life', name: 'Lifebringer', weapon: 'club', mp: 1, dm: -2, skills: ['mend', 'massheal', 'revive'], tip: 'Heals everyone, and can undo one death.' },
-    { id: 'zealot', name: 'Zealot', weapon: 'club', dm: 2, skills: ['mend', 'bless'], tip: 'Winds friends up.' },
-    { id: 'exorcist', name: 'Exorcist', weapon: 'club', skills: ['mend', 'smite'], tip: 'Bad news for the dead, and for anyone hiding behind a shield.' },
+    { id: 'mace', name: 'Mace and shield', weapon: 'club', block: true, skills: ['mend'], tip: 'Takes hits so others don\u2019t have to.', pas: { name: 'Shared shield', tip: 'Blocking a hit heals the nearest friend for 2.' } },
+    { id: 'life', name: 'Lifebringer', weapon: 'club', mp: 1, dm: -2, skills: ['mend', 'massheal', 'revive'], tip: 'Heals everyone, and can undo one death.', pas: { name: 'Not today', tip: 'Once a match, a friend within 3 tiles survives a killing blow on 1 HP.' } },
+    { id: 'zealot', name: 'Zealot', weapon: 'club', hp: 2, dm: 2, skills: ['mend', 'bless'], tip: 'Winds friends up.', pas: { name: 'Vengeance', tip: '+1 damage for each fallen friend.' } },
+    { id: 'exorcist', name: 'Exorcist', weapon: 'club', skills: ['mend', 'smite'], tip: 'Bad news for the dead, and for anyone hiding behind a shield.', pas: { name: 'Steady hearts', tip: 'Friends beside you can\u2019t be taunted or silenced.' } },
   ],
 };
 export const loadoutsOf = (kind) => LOADOUTS[kind] || [];
+// Every kit has one passive (`pas` above). is(u, 'rogue:poison') asks whether this is someone with that kit.
+const is = (u, k) => !!u.loadout && k === u.kind + ':' + u.loadout;
+export const passive = (u) => (u.loadout && loadoutsOf(u.kind).find((q) => q.id === u.loadout)?.pas) || null;
+export const reloadCost = (u) => (is(u, 'gunslinger:twin') ? 1 : 2);
+const beside = (s, u, k) => s.units.some((q) => q !== u && q.hp > 0 && q.side === u.side && is(q, k) && dist(q, u) <= 1);
 // helpers with their own turn, who don't count as one of the squad
 export const PETS = {
   hound: { name: 'Hound', hp: 9, init: 7, armour: 0, weapon: 'fangs', dm: -2, move: 2 },
@@ -395,18 +400,20 @@ export function newDuel(seed, A, B, { flat = false, size = null } = {}) {
   B.forEach((q, i) => { const c = CLASSES[q.kind], [fx, fy] = form[q.kind]; s.units.push(unit(100 + i, 'foe', q.kind, c, { x: x0 + fx, y: FORM - 1 - fy }, c.hp)); });
   s.order = s.units.slice().sort((p, z) => z.init + s.r() * 4 - (p.init + s.r() * 4)).map((u) => u.id); [...A, ...B].forEach((q, i) => equip(s, s.units.filter((u) => !u.pet)[i], q.id)); return s;
 }
-const FLAGS = { backstab: false, venom: false, settled: false, volatile: false, leech: false };
+const FLAGS = { backstab: false, venom: false };
+// what the passives need to remember
+const NOTES = { poke: false, combo: 0, comboOn: 0, yank: 0, free: false, sore: 0, mark: 0, saved: false };
 const CLEAR = { ...FLAGS, watching: false, retal: false, slip: false, quick: false, dug: false, guardian: false };
 function unit(id, side, kind, t, p, hp) {
   return { id, side, kind, look: kind, name: t.name, x: p.x, y: p.y, hp, max: hp, init: t.init, armour: t.armour, weapon: t.weapon, skills: t.skills || (t.skill ? [t.skill] : []), cds: {}, move: t.move, dm: t.dm || 0, block: !!t.block, guard: !!t.block, heavy: !!t.heavy, regen: t.regen || 0,
     ap: 0, apMax: AP, ammo: WEAPONS[t.weapon].ammo || 0, watch: false, pinned: 0, burn: 0, defend: null, bunker: null, taunt: null, extra: 0, unarmed: false,
-    mp: 0, mpMax: 0, ward: 0, poison: 0, slow: 0, held: 0, silenced: false, spotted: 0, duel: null, lane: null, moved: false, spent: false, face: { dx: 0, dy: side === 'hero' ? -1 : 1 }, ...CLEAR };
+    mp: 0, mpMax: 0, ward: 0, poison: 0, slow: 0, held: 0, silenced: false, spotted: 0, duel: null, lane: null, moved: false, spent: false, face: { dx: 0, dy: side === 'hero' ? -1 : 1 }, ...CLEAR, ...NOTES };
 }
 // give one of your people a loadout (before the fight starts)
 export function equip(s, u, id) {
   const c = CLASSES[u.kind], l = loadoutsOf(u.kind).find((q) => q.id === id) || loadoutsOf(u.kind)[0];
   Object.assign(u, { loadout: l.id, weapon: l.weapon, skills: l.skills, block: !!l.block, guard: !!l.block, dm: l.dm || 0, apMax: AP + (l.ap || 0), ammo: WEAPONS[l.weapon].ammo || 0, look: LOADOUTS[u.kind] ? u.kind + ':' + l.id : u.kind });
-  u.hp = u.max = c.hp + (l.hp || 0) + (s.depth - 1) * 3; u.stance = c.stance; Object.assign(u, FLAGS); (l.fl || []).forEach((q) => { u[q] = true; }); u.mp = u.mpMax = c.mp ? c.mp + (l.mp || 0) : 0;
+  u.hp = u.max = c.hp + (l.hp || 0) + (s.depth - 1) * 3; u.stance = c.stance; Object.assign(u, FLAGS, NOTES); (l.fl || []).forEach((q) => { u[q] = true; }); u.mp = u.mpMax = c.mp ? c.mp + (l.mp || 0) : 0;
   s.units.filter((p) => p.owner === u.id).forEach((p) => { s.units.splice(s.units.indexOf(p), 1); s.order = s.order.filter((q) => q !== p.id); }); if (l.pet) addPet(s, u, l.pet);
 }
 // a helper beside its owner, taking its turn straight after them
@@ -419,15 +426,17 @@ export function traits(u) {
   const w = WEAPONS[u.weapon], out = [];
   if (!w.none) out.push(`${w.name}: ${Math.max(1, w.dmg[0] + u.dm)}–${w.dmg[1] + u.dm} damage, range ${w.range}`);
   if (u.block) out.push('Blocks: halves the first hit each round, unless flanked'); if (u.armour) out.push(`Armour ${u.armour}: takes that much off every hit`);
+  const p = passive(u); if (p) out.push(`${p.name}: ${p.tip.replace(/\.$/, '')}`);
   if (u.move > 1.2) out.push('Fast on their feet'); if (u.move < 1) out.push('Slow'); if (u.regen) out.push(`Heals ${u.regen} HP a turn unless on fire`); if (u.heavy) out.push('Heavy: gets shoved one tile less');
   return out;
 }
 // what's affecting someone right now: [icon, name, what it means, good for them?]
 export function statuses(s, u) {
   const out = [], add = (on, icon, name, tip, good) => { if (on) out.push({ icon, name, tip, good: !!good }); }, by = (id) => byId(s, id)?.name || 'someone', w = WEAPONS[u.weapon];
-  add(u.burn, '\u{1F525}', 'On fire', `3 damage at the start of each turn, ${u.burn} to go. Water or a roll puts it out.`); add(u.poison, '\u2620\uFE0F', 'Poisoned', `3 damage at the start of each turn, ${u.poison} to go.`);
+  add(u.burn, '\u{1F525}', 'On fire', `3 damage at the start of each turn, ${u.burn} to go. Water or a roll puts it out.`); add(u.poison, '\u2620\uFE0F', 'Poisoned', `3 damage at the start of each turn, ${u.poison} to go. Healing only half works.`);
   add(u.held, '\u{1F517}', 'Garrotted', 'Half AP next turn, no moving, no special moves.'); add(!u.held && (u.pinned || u.rooted), '\u{1F4CC}', 'Pinned', u.rooted && !u.pinned ? 'Can\u2019t move this turn.' : 'Can\u2019t move next turn.'); add(u.slow, '\u2744\uFE0F', 'Chilled', '2 less AP next turn.'); add(u.silenced, '\u{1F910}', 'Silenced', 'No special moves this turn.');
-  add(u.taunt, '\u{1F4A2}', 'Taunted', `Goes for the ${by(u.taunt)} at the start of their turn.`); add(u.spotted, '\u{1F3AF}', 'Marked', 'Cover does nothing for them.'); add(u.unarmed, '\u2757', 'No weapon', 'Has to fetch it before attacking.'); add(w.ammo && !u.ammo, '\u{1FAAB}', 'Empty', 'Must reload (2 AP) before shooting.');
+  add(u.taunt, '\u{1F4A2}', 'Taunted', `Goes for the ${by(u.taunt)} at the start of their turn.`); add(u.spotted, '\u{1F3AF}', 'Marked', 'Cover does nothing for them.'); add(u.unarmed, '\u2757', 'No weapon', 'Has to fetch it before attacking.'); add(w.ammo && !u.ammo, '\u{1FAAB}', 'Empty', `Must reload (${reloadCost(u)} AP) before shooting.`);
+  add(u.mark, '\u{1F3AF}', 'Called out', `The next friend of the ${by(u.mark)} to attack ignores their cover.`); add(u.combo && byId(s, u.comboOn)?.hp > 0, '\u{1F941}', 'Rhythm', `+${u.combo} damage to the ${by(u.comboOn)} until a miss or a change of target.`, true); add(u.free, '\u{1F45F}', 'Light feet', 'The next tile is free.', true); add(u.sore && byId(s, u.sore)?.hp > 0, '\u{1F52D}', 'Dialled in', `+20% on the next shot at the ${by(u.sore)}.`, true);
   const d = u.duel && byId(s, u.duel); add(d && d.hp > 0, '\u{1F91D}', 'Duelling', `40% more damage to the ${d ? d.name : ''}, 20% more from them.`, true);
   add(u.defend != null, '\u{1F6E1}\uFE0F', 'Defending', 'Runs in to take one hit for a friend.', true); add(u.bunker, '\u{1F6E1}\uFE0F', 'Bunkered', 'Nothing gets through from two sides.', true); add(u.dug, '\u{1F6E1}\uFE0F', 'Dug in', 'Half cover on every side until they move.', true);
   add(u.ward, '\u{1F52E}', 'Warded', `Soaks up the next ${u.ward} damage.`, true); add(u.retal, '\u2694\uFE0F', 'Retaliating', 'Hits back at the first enemy to hit them by hand.', true); add(u.slip, '\u{1F4A8}', 'Slippery', 'Dodges the first attack completely.', true);
@@ -458,15 +467,21 @@ function begin(s, u) {
   for (const c of (s.charges || []).filter((q) => q.id === u.id)) { s.charges.splice(s.charges.indexOf(c), 1); s.ev.push({ t: 'unmark', k: 'c' + c.x + ',' + c.y }); blast(s, c.x, c.y, 11, 17, s.ev, 0xffa040); } if (checkOver(s)) return false;
   for (const q of s.units) if (q.spotted === u.id) q.spotted = 0;
   if (u.hp <= 0) return false;
-  u.ap = u.apMax + (s.round === 1 ? s.bonus - (s.versus && s.side !== s.first ? SECOND_CUT : 0) : 0) + u.extra + (u.unarmed ? 2 : 0); u.extra = 0; u.watch = false; u.defend = null; u.bunker = null; u.guard = u.block; u.ward = 0; u.lane = null; u.moved = false; u.watching = u.retal = u.slip = u.quick = u.guardian = false; u.silenced = u.held > 0; if (u.held > 0) { u.ap = Math.floor(u.ap / 2); u.held = 0; u.pinned = Math.max(1, u.pinned); } if (u.slow) { u.ap = Math.max(2, u.ap - 2); u.slow = 0; } u.mp = Math.min(u.mpMax, u.mp + (s.round > 1 ? 1 : 0));
+  u.ap = u.apMax + (s.round === 1 ? s.bonus - (s.versus && s.side !== s.first ? SECOND_CUT : 0) : 0) + u.extra + (u.unarmed ? 2 : 0); u.extra = 0; u.watch = false; u.defend = null; u.bunker = null; u.guard = u.block; u.ward = 0; u.lane = null; u.moved = false; u.watching = u.retal = u.slip = u.quick = u.guardian = false; u.silenced = u.held > 0; if (u.held > 0) { u.ap = Math.floor(u.ap / 2); u.held = 0; u.pinned = Math.max(1, u.pinned); } if (u.slow) { u.ap = Math.max(2, u.ap - 2); u.slow = 0; } u.poke = is(u, 'vanguard:spear'); u.yank = 0; u.free = false; if (u.silenced && beside(s, u, 'cleric:exorcist')) u.silenced = false; if (u.burn && s.units.some((q) => q.hp > 0 && q.side !== u.side && is(q, 'sapper:flamer') && dist(q, u) <= 4)) u.ap = Math.max(0, u.ap - 1); if (is(u, 'sapper:engineer')) patch(s, u); u.mp = Math.min(u.mpMax, u.mp + (s.round > 1 ? 1 : 0));
   for (const k in u.cds) if (u.cds[k] > 0) u.cds[k]--;
   u.rooted = u.pinned > 0; if (u.pinned > 0) u.pinned--;
   if (tileAt(s, u.x, u.y).fire > 0) light(s, u, s.ev);
   if (u.burn > 0) { u.burn--; hurt(s, u, 3, s.ev, { fire: true }); if (u.hp > 0 && !u.burn) s.ev.push({ t: 'burn', id: u.id, on: false }); if (checkOver(s)) return false; if (u.hp <= 0) return false; }
   if (u.poison > 0) { u.poison--; hurt(s, u, 3, s.ev, { poison: true }); if (checkOver(s)) return false; if (u.hp <= 0) return false; }
-  if (u.regen && !u.burn && u.hp < u.max) { const n = Math.min(u.regen, u.max - u.hp); u.hp += n; s.ev.push({ t: 'heal', id: u.id, n, hp: u.hp }); }
+  if (u.regen && !u.burn && u.hp < u.max) heal(s, u, u.regen, s.ev);
   return goaded(s, u);
 }
+// an Engineer's turn starts with 5 HP back on every bit of cover beside them, and on their turret
+function patch(s, u) {
+  for (const [dx, dy] of DIR8) { const x = u.x + dx, y = u.y + dy; if (!inside(s, x, y)) continue; const t = tileAt(s, x, y), m = t.o && OBJ[t.o].hp, v = unitAt(s, x, y); if (m && t.hp < m) put(s, s.ev, x, y, { hp: Math.min(m, t.hp + 5) }); if (v && v.owner === u.id && v.kind === 'turret') heal(s, v, 5, s.ev); }
+}
+// all healing comes through here: poison halves it
+function heal(s, v, n, ev) { if (v.poison > 0) n = Math.ceil(n / 2); n = Math.min(n, v.max - v.hp); if (v.hp <= 0 || n <= 0) return; v.hp += n; ev.push({ t: 'heal', id: v.id, n, hp: v.hp }); }
 // taunted: the turn opens with a basic attack on whoever did it, if they can get there. If not, the taunt holds all turn (see dared)
 function goaded(s, u) {
   const v = u.taunt && byId(s, u.taunt); if (!v || v.hp <= 0 || v.side === u.side) return true;
@@ -476,7 +491,7 @@ function goaded(s, u) {
 
 // ---------- fire, falling and breaking things ----------
 function put(s, ev, x, y, change) { const t = tileAt(s, x, y); Object.assign(t, change); if ('o' in change) delete t.hp; ev.push({ t: 'tile', x, y, tile: { ...t } }); }
-function light(s, u, ev) { if (tileAt(s, u.x, u.y).o === 'water') return; if (!u.burn) ev.push({ t: 'burn', id: u.id, on: true }); u.burn = 3; }
+function light(s, u, ev) { if (tileAt(s, u.x, u.y).o === 'water' || is(u, 'ranger:fire')) return; if (!u.burn) { ev.push({ t: 'burn', id: u.id, on: true }); for (const m of alive(s)) if (m.side !== u.side && is(m, 'mage:fire')) m.mp = Math.min(m.mpMax, m.mp + 1); } u.burn = 3; }
 const burns = (t) => !t.fire && t.o !== 'water' && ((t.g && 3) || (t.o && OBJ[t.o].burn) || 0);
 export function ignite(s, x, y, ev) {
   if (!inside(s, x, y)) return; const t = tileAt(s, x, y), n = burns(t); if (!n) return;
@@ -520,9 +535,9 @@ function arrive(s, u, ev) {
   const t = tileAt(s, u.x, u.y);
   if (t.o === 'water' && u.burn) { u.burn = 0; ev.push({ t: 'burn', id: u.id, on: false }, { t: 'say', id: u.id, text: 'Psssh' }); }
   if (t.fire > 0) light(s, u, ev);
-  if (t.o === 'spikes') hurt(s, u, 6, ev);
+  if (t.o === 'spikes' && !is(u, 'rogue:trapper')) hurt(s, u, 6, ev);
   const d = (s.drops || []).find((q) => q.id === u.id && q.x === u.x && q.y === u.y); if (d && u.hp > 0) { s.drops.splice(s.drops.indexOf(d), 1); u.unarmed = false; ev.push({ t: 'pick', id: u.id }, { t: 'say', id: u.id, text: 'Got it!' }); }
-  if (t.o === 'cache') { put(s, ev, u.x, u.y, { o: null }); const n = Math.min(12, u.max - u.hp); u.hp += n; u.cds = {}; u.ammo = WEAPONS[u.weapon].ammo || 0; ev.push({ t: 'say', id: u.id, text: 'Supplies!' }); if (n) ev.push({ t: 'heal', id: u.id, n, hp: u.hp }); }
+  if (t.o === 'cache') { put(s, ev, u.x, u.y, { o: null }); u.cds = {}; u.ammo = WEAPONS[u.weapon].ammo || 0; ev.push({ t: 'say', id: u.id, text: 'Supplies!' }); heal(s, u, 12, ev); }
   if (u.burn && t.g && !t.fire) ignite(s, u.x, u.y, ev);   // running through grass on fire is a bad idea
 }
 export function douse(s, u) { if (!u.burn || u.ap < 2) return []; u.ap -= 2; u.burn = 0; return [{ t: 'burn', id: u.id, on: false }, { t: 'say', id: u.id, text: 'Stop, drop, roll' }]; }
@@ -535,7 +550,7 @@ export function stepCost(s, u, x, y, nx, ny) {
   const who = u && unitAt(s, nx, ny); if (who && who.side !== u.side) return Infinity;
   const up = stand(b) - stand(a), ladder = a.o === 'tower' || b.o === 'tower';
   if (up > 2 && !(ladder && up <= 4)) return Infinity; if (up < -3 && !ladder) return Infinity;
-  const climb = ladder && up > 1 ? 2 : up === 2 ? 3 : up === 1 ? 1 : up < -1 ? 1 : 0;
+  const climb = u && is(u, 'mage:earth') ? 0 : ladder && up > 1 ? 2 : up === 2 ? 3 : up === 1 ? 1 : up < -1 ? 1 : 0;
   return (1 + climb + ((b.o && OBJ[b.o].slow) || 0)) / ((u && u.move) || 1);
 }
 // cheapest way to every tile within `limit` AP: Map key -> { x, y, cost, from }. Hazards can be ended on, never walked through.
@@ -545,7 +560,7 @@ export function paths(s, u, limit = u.ap) {
     let bi = 0; for (let i = 1; i < q.length; i++) if (q[i].cost < q[bi].cost) bi = i;
     const n = q.splice(bi, 1)[0]; if (best.get(key(n.x, n.y)) !== n || (n.from && bad(tileAt(s, n.x, n.y)))) continue;
     for (const [dx, dy] of DIR4) {
-      const x = n.x + dx, y = n.y + dy, c = n.cost + stepCost(s, u, n.x, n.y, x, y); if (c > limit + 0.01) continue;
+      const x = n.x + dx, y = n.y + dy, step = stepCost(s, u, n.x, n.y, x, y), c = n.cost + (u.free && n === start && step < Infinity ? 0 : step); if (c > limit + 0.01) continue;
       const old = best.get(key(x, y)); if (old && old.cost <= c) continue;
       const m = { x, y, cost: c, from: n }; best.set(key(x, y), m); q.push(m);
     }
@@ -568,17 +583,17 @@ export function move(s, u, x, y) {
   if (u.rooted) return [];
   const node = paths(s, u).get(key(x, y));
   if (!node || !node.from || unitAt(s, x, y)) return [];
-  const ev = []; let leg = [], spent = 0; const flush = () => { if (leg.length) ev.push({ t: 'move', id: u.id, path: leg }); leg = []; };
+  const ev = []; let leg = [], spent = 0, prev = { x: u.x, y: u.y }; u.free = false; const flush = () => { if (leg.length) ev.push({ t: 'move', id: u.id, path: leg }); leg = []; };
   for (const n of routeTo(node)) {
-    u.face = { dx: n.x - u.x, dy: n.y - u.y }; u.x = n.x; u.y = n.y; u.moved = true; u.dug = false; spent = n.cost; leg.push({ x: n.x, y: n.y });
+    u.face = { dx: n.x - u.x, dy: n.y - u.y }; u.x = n.x; u.y = n.y; u.moved = true; u.dug = false; spent = n.cost; leg.push({ x: n.x, y: n.y }); const was = prev; prev = { x: n.x, y: n.y };
     if (s.units.some((o) => o !== u && o.hp > 0 && o.x === n.x && o.y === n.y)) continue;   // passing a friend
     const t = tileAt(s, n.x, n.y); if (t.o === 'cache' || t.o === 'spikes' || t.fire || u.unarmed || (u.burn && (t.g || t.o === 'water'))) { flush(); arrive(s, u, ev); if (u.hp <= 0) break; }
-    const trap = (s.traps || []).find((q) => q.side !== u.side && q.x === u.x && q.y === u.y);
+    const trap = (s.traps || []).find((q) => q.side !== u.side && q.x === u.x && q.y === u.y && !is(u, 'rogue:trapper'));
     if (trap) { flush(); s.traps.splice(s.traps.indexOf(trap), 1); ev.push({ t: 'unmark', k: 't' + u.x + ',' + u.y }, { t: 'say', id: u.id, text: 'Trap!' }); if (trap.kind === 'trap') hurt(s, u, 9, ev); else if (u.hp > 0) { u.pinned = 1; u.rooted = true; } if (u.hp > 0) { u.ap = Math.max(0, u.ap - Math.ceil(spent - 0.01)); checkOver(s); return ev; } break; }
-    const watchers = alive(s).filter((o) => o.side !== u.side && (o.watch || (o.lane && inLane(o, u))) && canHit(s, o, u));
+    const watchers = alive(s).filter((o) => o.side !== u.side && (((o.watch || (o.lane && inLane(o, u))) && !is(u, 'rogue:daggers')) || (o.poke && dist(o, was) > WEAPONS[o.weapon].range)) && canHit(s, o, u));
     if (watchers.length) {
       flush();
-      for (const o of watchers) { if (u.hp <= 0) break; o.watch = false; ev.push({ t: 'say', id: o.id, text: 'Overwatch!' }); strike(s, o, u, ev, { mod: o.lane ? 0 : -10 }); }
+      for (const o of watchers) { if (u.hp <= 0) break; const poke = !o.watch && !o.lane; if (poke) o.poke = false; o.watch = false; ev.push({ t: 'say', id: o.id, text: poke ? 'Keep off!' : 'Overwatch!' }); strike(s, o, u, ev, { mod: o.lane || poke ? 0 : -10 }); }
       if (u.hp <= 0) break;
     }
   }
@@ -610,12 +625,16 @@ export function cover(s, from, at) {
   return best;
 }
 export const COVER = [0, 20, 40];
+// too well hidden in the grass to be picked out from there
+const unseen = (s, v, from) => is(v, 'rogue:garrotte') && !!tileAt(s, v.x, v.y).g && reach(from, v) > 5;
+// can this side see that trap?
+export const knows = (s, side, t) => t.side === side || s.units.some((u) => u.hp > 0 && u.side === side && is(u, 'rogue:trapper') && dist(u, t) <= 3);
 export const canAct = (s, u) => tileAt(s, u.x, u.y).o !== 'water';
 export function canHit(s, u, v, from = u) {
   const w = WEAPONS[u.weapon], a = tileAt(s, from.x, from.y), b = tileAt(s, v.x, v.y), up = stand(a) - stand(b);
   if (a.o === 'water' || w.none || u.unarmed || (w.ammo && !u.ammo)) return false;
   if (!w.shot) return dist(from, v) <= w.range && Math.abs(up) <= (a.o === 'tower' || b.o === 'tower' ? 4 : 2) && (w.range === 1 || dist(from, v) === 1 || sight(s, from, v));
-  return reach(from, v) <= w.range + 0.5 + (u.settled && !u.moved && from.x === u.x && from.y === u.y ? 2 : 0) + Math.max(0, Math.min(3, up)) && sight(s, from, v);
+  return !unseen(s, v, from) && reach(from, v) <= w.range + 0.5 + Math.max(0, Math.min(3, up)) && sight(s, from, v);
 }
 const behind = (from, v) => { const dx = from.x - v.x, dy = from.y - v.y, d = Math.hypot(dx, dy) * Math.hypot(v.face.dx, v.face.dy); return d > 0 && (dx * v.face.dx + dy * v.face.dy) / d < -0.6; };
 // { hit, lo, hi, crit, why: [] }
@@ -629,23 +648,31 @@ export function odds(s, u, v, opt = {}, from = u) {
     hit -= Math.max(0, Math.round((far - 3) * 4));
     if (far < 1.5 && w.near) { hit += w.near; why.push('too close'); }
     if (w.falloff && far > 2) { const k = far > w.falloff ? 0.5 : 0.75; lo = Math.round(lo * k); hi = Math.round(hi * k); why.push('spread'); }
-    const c = opt.nocover || v.spotted ? 0 : Math.max(0, cover(s, from, v) - (w.pierce ? 1 : 0)); if (c) { hit -= COVER[c]; why.push(c === 2 ? 'full cover' : tileAt(s, v.x, v.y).g ? 'in long grass' : 'half cover'); }
+    const wall = dist(from, v) > 1 && cover(s, from, v) < 1 && beside(s, v, 'vanguard:sword'), c = opt.nocover || v.spotted || (v.mark && v.mark !== u.id) ? 0 : Math.max(0, (wall ? 1 : cover(s, from, v)) - (w.pierce ? 1 : 0)); if (c) { hit -= COVER[c]; why.push(wall ? 'behind a shield' : c === 2 ? 'full cover' : tileAt(s, v.x, v.y).g ? 'in long grass' : 'half cover'); }
   } else if (alive(s, u.side).some((m) => m !== u && !WEAPONS[m.weapon].shot && m.x === 2 * v.x - from.x && m.y === 2 * v.y - from.y)) { hit += 15; crit += 15; why.push('flanked'); }
   if (u.backstab && !w.shot && behind(from, v)) { lo *= 2; hi *= 2; why.push('backstab'); }
+  const more = (n, k) => { if (n) { lo += n; hi += n; why.push(k); } };
+  if (is(u, 'reaver:hatchets') && u.comboOn === v.id) more(u.combo, `rhythm +${u.combo}`); if (u.yank === v.id) more(3, 'off balance'); if (is(u, 'ranger:longbow') && w.shot) more(Math.floor((reach(from, v) + 0.01) / 4), 'long shot'); if (is(u, 'cleric:zealot')) more(fallen(s, u), 'vengeance'); if (is(u, 'mage:storm')) more(charged(s, v), 'conductor');
+  if (is(u, 'ranger:hound') && s.units.some((q) => q.owner === u.id && q.hp > 0 && dist(q, v) <= 1)) { hit += 10; why.push('good dog'); } if (is(u, 'gunslinger:duellist') && !alive(s, v.side).some((q) => q !== v && dist(q, v) <= 3)) { hit += 15; why.push('on their own'); }
+  if (u.sore === v.id) { hit += 20; why.push('dialled in'); } if (is(u, 'marksman:carbine') && dist(from, v) <= 2) { hit += 15; why.push('close quarters'); } if (is(u, 'gunslinger:six') && u.ammo === 1 && !opt.echo && w.ammo) { crit = 100; why.push('last bullet'); }
   if (u.duel === v.id || v.duel === u.id) { const q = u.duel === v.id ? 1.4 : 1.2; lo = Math.round(lo * q); hi = Math.round(hi * q); why.push('duel'); }
   if (opt.aim === 'head') { hit -= 25; crit += 40; why.push('head shot'); }
   if (opt.aim === 'legs') { hit -= 10; why.push('cripples'); }
   if (bunkered(v, from)) return { hit: 0, lo: 0, hi: 0, crit: 0, why: ['bunkered down on that side'] };
   if (v.block && v.guard && !why.includes('flanked')) why.push('will block half');
-  return { hit: opt.sure ? 100 : Math.max(5, Math.min(95, hit)), lo: Math.max(1, lo - v.armour), hi: Math.max(1, hi - v.armour), crit, why };
+  return { hit: opt.sure ? 100 : Math.max(5, Math.min(95, hit)), lo: Math.max(1, lo - armourTo(u, v)), hi: Math.max(1, hi - armourTo(u, v)), crit, why };
 }
+const fallen = (s, u) => s.units.filter((q) => q.side === u.side && !q.pet && q.hp <= 0).length;
+const charged = (s, v) => (v.armour || tileAt(s, v.x, v.y).o === 'water' ? 1 : 0);
+const armourTo = (u, v) => (is(u, 'reaver:maul') ? 0 : v.armour);
 function hurt(s, v, n, ev, how = {}) {
   if (v.hp <= 0 || n <= 0) return;
   if (v.ward > 0) { const q = Math.min(v.ward, n); v.ward -= q; n -= q; ev.push({ t: 'say', id: v.id, text: `Ward −${q}` }); if (!n) return; }
+  if (n >= v.hp && !v.pet) { const g = s.units.find((q) => q !== v && q.hp > 0 && q.side === v.side && !q.saved && is(q, 'cleric:life') && dist(q, v) <= 3); if (g) { g.saved = true; n = v.hp - 1; ev.push({ t: 'say', id: g.id, text: 'Not today' }); if (!n) return; } }
   v.hp = Math.max(0, v.hp - n);
   ev.push({ t: 'hurt', id: v.id, n, hp: v.hp, crit: how.crit, fire: how.fire });
-  if (v.hp <= 0) { v.watch = false; v.burn = 0; v.lane = null; ev.push({ t: 'die', id: v.id }); if (v.volatile && how.fire) blast(s, v.x, v.y, 8, 13, ev, 0xff7a2a); }
-  else { const g = s.units.find((q) => q.hp > 0 && q.guardian && q !== v && q.side === v.side && dist(q, v) <= 6); if (g) { g.guardian = false; const h = Math.min(9, v.max - v.hp); v.hp += h; ev.push({ t: 'say', id: g.id, text: 'Guardian' }, { t: 'heal', id: v.id, n: h, hp: v.hp }); } }
+  if (v.hp <= 0) { v.watch = false; v.burn = 0; v.lane = null; ev.push({ t: 'die', id: v.id }); }
+  else { const g = s.units.find((q) => q.hp > 0 && q.guardian && q !== v && q.side === v.side && dist(q, v) <= 6); if (g) { g.guardian = false; ev.push({ t: 'say', id: g.id, text: 'Guardian' }); heal(s, v, 9, ev); } }
 }
 // behind both shields: nothing gets through from the two sides they face
 export function bunkered(v, from) {
@@ -670,6 +697,7 @@ function strike(s, u, v, ev, opt = {}) {
   if (v.side !== u.side) v = intercept(s, u, v, ev);
   if (v.quick && !opt.back && canHit(s, v, u)) { v.quick = false; ev.push({ t: 'say', id: v.id, text: 'Quick draw!' }); strike(s, v, u, ev, { back: true }); if (u.hp <= 0) return false; }
   const w = WEAPONS[u.weapon], o = odds(s, u, v, opt); u.face = { dx: v.x - u.x, dy: v.y - u.y };
+  if (w.shot && is(u, 'ranger:shortbow') && !opt.back) u.free = true; if (v.mark && v.mark !== u.id && v.side !== u.side) v.mark = 0; if (!w.shot && v.side !== u.side && is(v, 'mage:frost') && !u.slow) { u.slow = 1; ev.push({ t: 'say', id: u.id, text: 'Chilled' }); }
   if (v.slip && !opt.back) {
     v.slip = false; if (w.ammo) u.ammo--; if (!opt.quiet) ev.push({ t: 'attack', id: u.id, to: v.id, shot: w.shot || null, weapon: u.weapon, hit: false }); ev.push({ t: 'say', id: v.id, text: 'Too slow!' });
     const b = DIR8.map(([a, c]) => ({ x: v.x + a, y: v.y + c })).filter((p) => inside(s, p.x, p.y) && walkable(tileAt(s, p.x, p.y)) && !bad(tileAt(s, p.x, p.y)) && !unitAt(s, p.x, p.y) && Math.abs(stand(tileAt(s, p.x, p.y)) - stand(tileAt(s, v.x, v.y))) <= 1).sort((p, q) => reach(q, u) - reach(p, u))[0]; if (b) { v.x = b.x; v.y = b.y; ev.push({ t: 'leap', id: v.id, x: b.x, y: b.y }); arrive(s, v, ev); } return false;
@@ -677,15 +705,17 @@ function strike(s, u, v, ev, opt = {}) {
   if (w.ammo) u.ammo--;
   const hit = s.r() * 100 < o.hit, crit = hit && s.r() * 100 < o.crit;
   if (!opt.quiet) ev.push({ t: 'attack', id: u.id, to: v.id, shot: w.shot || null, weapon: u.weapon, hit });
+  if (is(u, 'reaver:hatchets')) { u.combo = hit ? (u.comboOn === v.id ? Math.min(2, u.combo) : 0) + 1 : 0; u.comboOn = hit ? v.id : 0; } if (is(u, 'marksman:rifle')) u.sore = hit ? 0 : v.id;
   if (!hit) { ev.push({ t: 'say', id: v.id, text: bunkered(v, u) ? 'Clang!' : 'Miss' }); return false; }
   let n = o.lo + Math.floor(s.r() * (o.hi - o.lo + 1));
   if (opt.scale) n = Math.max(1, Math.round(n * opt.scale));
   if (crit) n = Math.round(n * 1.6);
-  if (v.block && v.guard && !o.why.includes('flanked')) { v.guard = false; n = Math.ceil(n / 2); ev.push({ t: 'say', id: v.id, text: 'Blocked' }); }
+  if (v.block && v.guard && !o.why.includes('flanked')) { v.guard = false; n = Math.ceil(n / 2); ev.push({ t: 'say', id: v.id, text: 'Blocked' }); if (is(v, 'cleric:mace')) { const m = alive(s, v.side).filter((q) => q !== v && q.hp < q.max).sort((a, b) => reach(a, v) - reach(b, v))[0]; if (m) heal(s, m, 2, ev); } }
   hurt(s, v, n, ev, { crit });
+  if (v.hp <= 0 && v.side !== u.side && u.hp > 0) { if (is(u, 'reaver:axe') && !opt.back) { u.ap += 2; ev.push({ t: 'say', id: u.id, text: 'Next!' }); } if (is(u, 'gunslinger:sawnoff') && w.ammo) u.ammo = Math.min(w.ammo, u.ammo + 1); }
+  if (v.hp > 0 && is(u, 'marksman:spotter') && v.side !== u.side) { v.mark = u.id; ev.push({ t: 'say', id: v.id, text: 'Called out' }); }
   if (v.hp > 0 && u.venom) { v.poison = 2; ev.push({ t: 'say', id: v.id, text: 'Poisoned' }); }
   if (w.fire) { if (v.hp > 0) light(s, v, ev); ignite(s, v.x, v.y, ev); }
-  if (u.leech) { const m = alive(s, u.side).filter((q) => q !== u && dist(q, u) <= 4 && q.hp < q.max).sort((a, b) => a.hp / a.max - b.hp / b.max)[0]; if (m) { const h = Math.min(3, m.max - m.hp); m.hp += h; ev.push({ t: 'heal', id: m.id, n: h, hp: m.hp }); } }
   if (w.knock && v.hp > 0) push(s, v, Math.sign(v.x - u.x), Math.sign(v.y - u.y), w.knock, ev, 0);
   if (v.retal && !w.shot && v.hp > 0 && u.hp > 0 && !opt.back && canHit(s, v, u)) { v.retal = false; ev.push({ t: 'say', id: v.id, text: 'Right back!' }); strike(s, v, u, ev, { back: true }); }
   if (opt.aim === 'legs' && v.hp > 0) { v.pinned = 1; ev.push({ t: 'say', id: v.id, text: 'Crippled' }); }
@@ -711,8 +741,8 @@ export function fireGun(s, u, v) {
   u.ap -= WEAPONS.ballista.ap; const ev = [], own = u.weapon; u.weapon = 'ballista'; strike(s, u, v, ev); u.weapon = own; checkOver(s); return ev;
 }
 export function reload(s, u) {
-  const w = WEAPONS[u.weapon]; if (!w.ammo || u.ammo >= w.ammo || u.ap < 2) return [];
-  u.ap -= 2; u.ammo = w.ammo; return [{ t: 'say', id: u.id, text: 'Reload' }];
+  const w = WEAPONS[u.weapon]; if (!w.ammo || u.ammo >= w.ammo || u.ap < reloadCost(u)) return [];
+  u.ap -= reloadCost(u); u.ammo = w.ammo; return [{ t: 'say', id: u.id, text: 'Reload' }];
 }
 export function stanceReady(s, u) {
   const q = STANCES[u.stance]; if (!q || !canAct(s, u) || u.ap < q.ap) return false;
@@ -730,12 +760,12 @@ export function defend(s, u) { if (u.ap < 1 || !canAct(s, u)) return []; u.defen
 
 // What it takes to attack v this turn: reload if empty, walk if out of range. Returns { node, reload, cost } or { why }.
 export function plan(s, u, v, aim) {
-  const w = WEAPONS[u.weapon], load = !!w.ammo && !u.ammo, fire = attackCost(u, aim), spare = u.ap - fire - (load ? 2 : 0);
+  const w = WEAPONS[u.weapon], load = !!w.ammo && !u.ammo, fire = attackCost(u, aim), spare = u.ap - fire - (load ? reloadCost(u) : 0);
   if (dared(s, u, v)) return { why: `Taunted: can only go for the ${byId(s, u.taunt).name} this turn.` };
   if (u.unarmed) return { why: 'No spear! Fetch it first.' }; if (w.none) return { why: 'No normal attack with this kit. Use a special move.' };
-  if (spare < 0) return { why: `Needs ${fire + (load ? 2 : 0)} AP${load ? ' with the reload' : ''}; you have ${u.ap}.` };
+  if (spare < 0) return { why: `Needs ${fire + (load ? reloadCost(u) : 0)} AP${load ? ' with the reload' : ''}; you have ${u.ap}.` };
   const loaded = load ? Object.assign({}, u, { ammo: w.ammo }) : u;
-  if (canHit(s, loaded, v)) return { node: null, reload: load, cost: fire + (load ? 2 : 0) };
+  if (canHit(s, loaded, v)) return { node: null, reload: load, cost: fire + (load ? reloadCost(u) : 0) };
   if (u.rooted) return { why: 'Out of reach, and you are pinned.' };
   let best = null, score = -1e9;
   for (const n of paths(s, u, spare).values()) {
@@ -743,7 +773,7 @@ export function plan(s, u, v, aim) {
     const sc = odds(s, loaded, v, { aim }, n).hit - moveCost(n) * 4; if (sc > score) { score = sc; best = n; }
   }
   if (!best) return { why: canAct(s, u) ? `Can't get ${w.shot ? 'a shot' : 'close enough'} this turn and still attack.` : 'You can\u2019t attack from the water.' };
-  return { node: best, reload: load, cost: fire + (load ? 2 : 0) + moveCost(best) };
+  return { node: best, reload: load, cost: fire + (load ? reloadCost(u) : 0) + moveCost(best) };
 }
 export function engage(s, u, v, aim) {
   const p = plan(s, u, v, aim); if (p.why || v.hp <= 0 || v.side === u.side) return [];
@@ -755,9 +785,9 @@ export function engage(s, u, v, aim) {
 }
 
 // ---------- blasts, and hitting scenery ----------
-function blast(s, x, y, lo, hi, ev, colour) {
-  ev.push({ t: 'boom', x, y, colour }); const at = { x, y }, cells = [[x, y], ...DIR8.map(([dx, dy]) => [x + dx, y + dy])].filter(([X, Y]) => inside(s, X, Y));
-  for (const [X, Y] of cells) { const v = unitAt(s, X, Y); if (v && bunkered(v, at)) ev.push({ t: 'say', id: v.id, text: 'Clang!' }); else if (v) hurt(s, v, Math.max(1, lo + Math.floor(s.r() * (hi - lo + 1)) - v.armour), ev); }
+function blast(s, x, y, lo, hi, ev, colour, by) {
+  ev.push({ t: 'boom', x, y, colour }); const at = { x, y, by }, cells = [[x, y], ...DIR8.map(([dx, dy]) => [x + dx, y + dy])].filter(([X, Y]) => inside(s, X, Y));
+  for (const [X, Y] of cells) { const v = unitAt(s, X, Y); if (v && bunkered(v, at)) ev.push({ t: 'say', id: v.id, text: 'Clang!' }); else if (v) hurt(s, v, Math.max(1, Math.round((lo + Math.floor(s.r() * (hi - lo + 1))) * (is(v, 'sapper:demo') ? 0.5 : 1)) - v.armour), ev); }
   for (const [X, Y] of cells) {
     const t = tileAt(s, X, Y), o = t.o; if (o === 'barrel') continue;
     if (o && OBJ[o].hp) batter(s, X, Y, lo + Math.floor(s.r() * (hi - lo + 1)), ev, at);
@@ -768,7 +798,8 @@ function blast(s, x, y, lo, hi, ev, colour) {
 // damage to scenery, from anything: it breaks when its HP runs out
 function batter(s, x, y, n, ev, from) {
   const t = tileAt(s, x, y), max = OBJ[t.o].hp; t.hp = Math.max(0, (t.hp ?? max) - n); ev.push({ t: 'chip', x, y, n, hp: t.hp, max });
-  if (t.hp <= 0) smash(s, x, y, ev, from);
+  if (t.hp > 0) return; smash(s, x, y, ev, from); const u = from && (from.by || from);
+  if (u && is(u, 'sapper:scatter')) for (const [dx, dy] of DIR8) { const v = unitAt(s, x + dx, y + dy); if (v && v !== u) hurt(s, v, 4, ev); }
 }
 // attack scenery itself: blades and arrows are half as good at it
 const crush = (w) => w.crush || (['axe', 'blunt', 'shotgun', 'rifle', 'pistol', 'staff'].includes(w.art) ? 1 : 0.5);
@@ -779,7 +810,7 @@ export function canBreak(s, u, x, y) {
 export function breakIt(s, u, x, y) {
   if (!canBreak(s, u, x, y)) return [];
   const w = WEAPONS[u.weapon], t = tileAt(s, x, y); u.ap -= w.ap; if (w.ammo) u.ammo--;
-  const ev = [{ t: 'attack', id: u.id, x, y, shot: w.shot || null, weapon: u.weapon, hit: true }], n = Math.max(1, Math.round((w.dmg[0] + s.r() * (w.dmg[1] - w.dmg[0])) * crush(w)));
+  const ev = [{ t: 'attack', id: u.id, x, y, shot: w.shot || null, weapon: u.weapon, hit: true }], n = Math.max(1, Math.round((w.dmg[0] + s.r() * (w.dmg[1] - w.dmg[0])) * crush(w) * (is(u, 'marksman:pierce') ? 2 : 1)));
   batter(s, x, y, n, ev, u);
   checkOver(s); return ev;
 }
@@ -825,7 +856,7 @@ export function skillTargets(s, u, id) {
   for (let y = 0; y < s.D; y++) for (let x = 0; x < s.W; x++) {
     const v = unitAt(s, x, y), far = reach(u, { x, y });
     if (far > k.range + 0.5) continue; const ti = tileAt(s, x, y);
-    if (k.on === 'foe' && !(v && v.side !== u.side && !dared(s, u, v))) continue;
+    if (k.on === 'foe' && !(v && v.side !== u.side && !dared(s, u, v) && !unseen(s, v, u))) continue;
     if (k.on === 'friend' && !(v && v !== u && v.side === u.side && v.hp < v.max)) continue;
     if (k.on === 'mate' && !(v && v !== u && v.side === u.side)) continue; if ((id === 'build' || id === 'keg') && (ti.o || ti.fire)) continue; if (id === 'leap' && !landing(s, u, v)) continue; if ((id === 'raise' && ti.h >= 3) || (id === 'lower' && ti.h <= 0)) continue;
     if (k.on === 'empty' && !(walkable(ti) && !bad(ti) && !v)) continue;
@@ -838,11 +869,12 @@ export function skillTargets(s, u, id) {
 // where a leap at v would land: the free tile beside them nearest you
 function landing(s, u, v) { return RING.map(([a, b]) => ({ x: v.x + a, y: v.y + b })).filter((p) => inside(s, p.x, p.y) && walkable(tileAt(s, p.x, p.y)) && !bad(tileAt(s, p.x, p.y)) && tileAt(s, p.x, p.y).o !== 'water' && (!unitAt(s, p.x, p.y) || unitAt(s, p.x, p.y) === u) && level(s, p, v)).sort((p, q) => reach(p, u) - reach(q, u))[0]; }
 // damage from a spell or tool: never misses, armour counts, shields don't
-function zap(s, u, v, lo, hi, ev, how) { if (bunkered(v, u)) { ev.push({ t: 'say', id: v.id, text: 'Clang!' }); return; } hurt(s, v, Math.max(1, lo + Math.floor(s.r() * (hi - lo + 1)) - v.armour), ev, how); }
+function zap(s, u, v, lo, hi, ev, how) { if (bunkered(v, u)) { ev.push({ t: 'say', id: v.id, text: 'Clang!' }); return; } hurt(s, v, Math.max(1, lo + Math.floor(s.r() * (hi - lo + 1)) + (is(u, 'mage:storm') ? charged(s, v) : 0) - armourTo(u, v)), ev, how); }
 function lay(s, x, y, n, ev) { const t = tileAt(s, x, y); if (t.o === 'water' || t.o === 'pit') return; if (t.o === 'barrel') return smash(s, x, y, ev); put(s, ev, x, y, { fire: Math.max(t.fire || 0, n) }); const v = unitAt(s, x, y); if (v) light(s, v, ev); }   // fire on anything, even bare ground
 // knock someone back n tiles; they stop at the first thing in the way, and suffer whatever they land in
 function push(s, v, dx, dy, n, ev, base = 2) {
   if (v.hp <= 0 || !n || (!dx && !dy)) return; if (v.fixed) { hurt(s, v, base, ev); return; } if (bunkered(v, { x: v.x - dx, y: v.y - dy })) { ev.push({ t: 'say', id: v.id, text: 'Clang!' }); return; }
+  if (is(v, 'vanguard:shields')) { ev.push({ t: 'say', id: v.id, text: 'Won\u2019t budge' }); if (base) hurt(s, v, base, ev); return; }
   if (v.heavy) n--; if (n < 1) { ev.push({ t: 'say', id: v.id, text: 'Too heavy' }); hurt(s, v, base, ev); return; }
   let hit = base;
   for (let i = 0; i < n && v.hp > 0; i++) {
@@ -879,18 +911,18 @@ export function useSkill(s, u, id, x, y) {
   else if (id === 'thrust') cleave(s, u, id, x, y, ev, 1);
   else if (id === 'slam') { ev.push({ t: 'quake', id: u.id }); for (const t of skillArea(s, u, id, x, y)) { const q = unitAt(s, t.x, t.y), o = tileAt(s, t.x, t.y); if (q && level(s, u, q)) push(s, q, Math.sign(q.x - u.x), Math.sign(q.y - u.y), 2, ev, 3); else if (!q && o.o && OBJ[o.o].hp) batter(s, t.x, t.y, 5, ev, u); } }
   else if (id === 'bunker') { u.bunker = { dx, dy }; u.ap = 0; }
-  else if (id === 'taunt') { for (const q of alive(s)) if (q.side !== u.side && dist(q, u) <= 4 && s.r() < (q.boss ? 0.3 : 0.6)) { q.taunt = u.id; ev.push({ t: 'say', id: q.id, text: '!?' }); } }
+  else if (id === 'taunt') { for (const q of alive(s)) if (q.side !== u.side && dist(q, u) <= 4 && !beside(s, q, 'cleric:exorcist') && s.r() < (q.boss ? 0.3 : 0.6)) { q.taunt = u.id; ev.push({ t: 'say', id: q.id, text: '!?' }); } }
   else if (id === 'rally') { for (const q of alive(s, u.side)) if (q !== u && dist(q, u) <= 5) { q.extra = 2; ev.push({ t: 'say', id: q.id, text: '+2 AP' }); } }
   else if (id === 'leap') { const p = landing(s, u, v); u.x = p.x; u.y = p.y; u.moved = true; u.dug = false; ev.push({ t: 'leap', id: u.id, x: p.x, y: p.y }); arrive(s, u, ev); if (u.hp > 0) strike(s, u, v, ev, { mod: 5 }); }
   else if (id === 'toss') { const own = u.weapon; u.weapon = 'tossed'; strike(s, u, v, ev); u.weapon = own; }
   else if (id === 'quake') { ev.push({ t: 'quake', id: u.id }); for (const t of skillArea(s, u, id, x, y)) { const q = unitAt(s, t.x, t.y), o = tileAt(s, t.x, t.y); if (o.o && OBJ[o.o].hp) batter(s, t.x, t.y, 12, ev, u); else if (!o.o) put(s, ev, t.x, t.y, { o: 'rubble', g: false }); if (q && q.side !== u.side) zap(s, u, q, 6, 10, ev); } }
-  else if (id === 'drag') { ev.push({ t: 'zap', from: u.id, to: v.id, colour: 0x8a93a8 }); hurt(s, v, 3, ev); for (let i = 0; i < 4 && v.hp > 0 && dist(u, v) > 1; i++) { const a = v.x, b = v.y; push(s, v, Math.sign(u.x - v.x), Math.sign(u.y - v.y), v.heavy ? 2 : 1, ev, 0); if (v.x === a && v.y === b) break; } }
+  else if (id === 'drag') { ev.push({ t: 'zap', from: u.id, to: v.id, colour: 0x8a93a8 }); hurt(s, v, 3, ev); const from = key(v.x, v.y); for (let i = 0; i < 4 && v.hp > 0 && dist(u, v) > 1; i++) { const a = v.x, b = v.y; push(s, v, Math.sign(u.x - v.x), Math.sign(u.y - v.y), v.heavy ? 2 : 1, ev, 0); if (v.x === a && v.y === b) break; } if (key(v.x, v.y) !== from) u.yank = is(u, 'reaver:hook') ? v.id : 0; }
   else if (id === 'smoke') { ev.push({ t: 'lob', id: u.id, x, y, colour: 0xb8b4c4 }); for (const t of skillArea(s, u, id, x, y)) put(s, ev, t.x, t.y, { smoke: 2 }); }
   else if (id === 'trap' || id === 'snare') { (s.traps ||= []).push({ x, y, side: u.side, kind: id }); ev.push({ t: 'mark', k: 't' + x + ',' + y, x, y, kind: id, side: u.side }); }
   else if (id === 'garrotte') { ev.push({ t: 'attack', id: u.id, to: v.id, shot: null, weapon: u.weapon, hit: true }); hurt(s, v, 4, ev); if (v.hp > 0 && (behind(u, v) || tileAt(s, u.x, u.y).g || s.r() < 0.6)) { if (v.boss) v.pinned = 1; else v.held = 1; ev.push({ t: 'say', id: v.id, text: v.boss ? 'Pinned' : 'Held!' }); } else if (v.hp > 0) ev.push({ t: 'say', id: v.id, text: 'Wriggled free' }); }
   else if (id === 'volley') { ev.push({ t: 'attack', id: u.id, x, y, shot: 'arrow', weapon: u.weapon, hit: true }); for (const t of skillArea(s, u, id, x, y)) { const q = unitAt(s, t.x, t.y); if (q) { if (s.r() < 0.75) zap(s, u, q, 5, 8, ev); else ev.push({ t: 'say', id: q.id, text: 'Miss' }); } } }
   else if (id === 'flare') { ev.push({ t: 'attack', id: u.id, x, y, shot: 'arrow', weapon: u.weapon, hit: true }); lay(s, x, y, burns(tileAt(s, x, y)) || 2, ev); }
-  else if (id === 'ricochet') { strike(s, u, v, ev); const o = alive(s).filter((q) => q.side !== u.side && q !== v && dist(q, v) <= 3).sort((a, b) => reach(a, v) - reach(b, v))[0]; if (o && u.hp > 0) { ev.push({ t: 'zap', from: v.id, to: o.id, colour: 0xffe28a }); u.ammo++; strike(s, u, o, ev, { quiet: true, nocover: true, scale: 0.75 }); } }
+  else if (id === 'ricochet') { strike(s, u, v, ev); const o = alive(s).filter((q) => q.side !== u.side && q !== v && dist(q, v) <= 3).sort((a, b) => reach(a, v) - reach(b, v))[0]; if (o && u.hp > 0) { ev.push({ t: 'zap', from: v.id, to: o.id, colour: 0xffe28a }); u.ammo++; strike(s, u, o, ev, { quiet: true, nocover: true, echo: true, scale: 0.75 }); } }
   else if (id === 'duel') { u.duel = v.id; ev.push({ t: 'say', id: v.id, text: 'Me?' }); }
   else if (id === 'lane') { u.lane = { dx, dy }; u.ap = 0; }
   else if (id === 'pierce') { const L = pierced(s, u, x, y).map((t) => unitAt(s, t.x, t.y)).filter((q) => q && q.side !== u.side); L.forEach((q, i) => { if (i) u.ammo++; if (u.hp > 0) strike(s, u, q, ev, { quiet: i > 0, scale: i ? 0.8 : 1 }); }); }
@@ -913,7 +945,7 @@ export function useSkill(s, u, id, x, y) {
     const pool = new Set(), q = hit.filter((w) => tileAt(s, w.x, w.y).o === 'water').map((w) => [w.x, w.y]); while (q.length) { const [a, c] = q.pop(); if (pool.has(key(a, c))) continue; pool.add(key(a, c)); for (const [e, g] of DIR4) if (inside(s, a + e, c + g) && tileAt(s, a + e, c + g).o === 'water') q.push([a + e, c + g]); } for (const w of alive(s)) if (pool.has(key(w.x, w.y)) && !hit.includes(w)) { ev.push({ t: 'say', id: w.id, text: 'Bzzt' }); zap(s, u, w, 7, 11, ev); }
   } else if (id === 'raise' || id === 'lower') { const t = tileAt(s, x, y); put(s, ev, x, y, { h: t.h + (id === 'raise' ? 1 : -1) }); if (v && id === 'lower') hurt(s, v, 4, ev); }
   else if (id === 'boulder') { ev.push({ t: 'lob', id: u.id, x, y, colour: 0xb9b2a8 }); const t = tileAt(s, x, y); if (v) { zap(s, u, v, 6, 10, ev); if (!t.o) put(s, ev, x, y, { o: 'rubble', g: false }); } else if (t.o && OBJ[t.o].hp) batter(s, x, y, 14, ev, u); else if (!t.o || t.o === 'rubble' || t.o === 'water' || t.o === 'pit') put(s, ev, x, y, { o: t.o === 'water' || t.o === 'pit' ? 'rubble' : 'rock', g: false }); }
-  else if (id === 'massheal') { for (const q of alive(s, u.side)) if (q !== u && dist(q, u) <= 3 && q.hp < q.max) { const n = Math.min(8, q.max - q.hp); q.hp += n; ev.push({ t: 'heal', id: q.id, n, hp: q.hp }); } }
+  else if (id === 'massheal') { for (const q of alive(s, u.side)) if (q !== u && dist(q, u) <= 3) heal(s, q, 8, ev); }
   else if (id === 'revive') { const q = s.units.find((w) => w.hp <= 0 && w.side === u.side && !w.pet && w.x === x && w.y === y), p = [[0, 0], ...RING].map(([a, b]) => ({ x: x + a, y: y + b })).find((t) => inside(s, t.x, t.y) && walkable(tileAt(s, t.x, t.y)) && !bad(tileAt(s, t.x, t.y)) && !unitAt(s, t.x, t.y)); if (p) { u.spent = true; Object.assign(q, { hp: Math.round(q.max * 0.4), x: p.x, y: p.y, burn: 0, poison: 0, pinned: 0, held: 0, slow: 0, ap: 0 }); ev.push({ t: 'revive', id: q.id, hp: q.hp }); } }
   else if (id === 'bless') { v.extra += 2; ev.push({ t: 'say', id: v.id, text: '+2 AP' }); }
   else if (id === 'smite') { ev.push({ t: 'zap', from: u.id, to: v.id, colour: 0xfff0a0 }); const n = ['skeleton', 'bonebow', 'zombie', 'hag'].includes(v.kind) ? 2 : 1; zap(s, u, v, 6 * n, 10 * n, ev); if (v.hp > 0 && (v.block || v.regen || v.watch || v.defend != null || v.ward || v.retal || v.slip || v.quick || v.guardian || v.dug)) { Object.assign(v, { block: false, guard: false, regen: 0, watch: false, defend: null, ward: 0, retal: false, slip: false, quick: false, guardian: false, dug: false }); ev.push({ t: 'say', id: v.id, text: 'Stripped' }); } }
@@ -926,10 +958,10 @@ export function useSkill(s, u, id, x, y) {
   else if (id === 'pin') { const hp = v.hp; if (strike(s, u, v, ev, { scale: 0.7, mod: 5 }) && v.hp > 0 && v.hp < hp) { v.pinned = 1; ev.push({ t: 'say', id: v.id, text: 'Pinned' }); } }
   else if (id === 'fan') { for (let i = 0; i < 3 && v.hp > 0; i++) strike(s, u, v, ev, { mod: -20, scale: 0.85 }); }
   else if (id === 'steady') strike(s, u, v, ev, { sure: true });
-  else if (id === 'grenade') { ev.push({ t: 'lob', id: u.id, x, y, colour: 0x3a4a2a }); blast(s, x, y, 7, 12, ev, 0xffa040); }
+  else if (id === 'grenade') { ev.push({ t: 'lob', id: u.id, x, y, colour: 0x3a4a2a }); blast(s, x, y, 7, 12, ev, 0xffa040, u); }
   else if (id === 'fireball') { ev.push({ t: 'lob', id: u.id, x, y, colour: 0xff6a20 }); blast(s, x, y, 7, 11, ev, 0xff5a20); }
   else if (id === 'dash') { u.x = x; u.y = y; ev.push({ t: 'leap', id: u.id, x, y }); arrive(s, u, ev); }
-  else if (id === 'mend') { const n = Math.min(v.max - v.hp, 8 + Math.floor(s.r() * 6)); v.hp += n; ev.push({ t: 'heal', id: v.id, n, hp: v.hp }); }
+  else if (id === 'mend') heal(s, v, 8 + Math.floor(s.r() * 6), ev);
   checkOver(s);
   return ev;
 }
@@ -990,7 +1022,7 @@ export function aiStep(s, u) {
       const t = tileAt(s, n.x, n.y); if (!n.from || unitAt(s, n.x, n.y) || bad(t)) continue;
       const d = (goal.get(key(n.x, n.y)) ?? 999) + n.cost * 0.01 + (t.o === 'water' ? 1.5 : 0) - (foes.some((f) => WEAPONS[f.weapon].shot && cover(s, f, n)) ? 1.2 : 0) - (w.shot ? stand(t) * 0.4 : 0);
       // the fragile ones don't run ahead of their friends into a crowd
-      const lonely = !w.shot && u.max < 36 && mates.length ? Math.min(5, Math.max(0, foes.filter((f) => dist(f, n) <= 5).length - mates.filter((m) => dist(m, n) <= 3).length) * 1.6) : 0;
+      const lonely = !w.shot && (u.max < 36 || u.kind === 'rogue') && mates.length ? Math.min(5, Math.max(0, foes.filter((f) => dist(f, n) <= 5).length - mates.filter((m) => dist(m, n) <= 3).length) * 1.6) : 0;
       if (d + lonely < val) { val = d + lonely; to = n; }
     }
     if (to) return move(s, u, to.x, to.y);

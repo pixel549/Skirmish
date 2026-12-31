@@ -113,6 +113,8 @@ export class View {
     for (const d of s.drops || []) this.spear(d);
     s.map.forEach((t, i) => { if (t.o && t.hp != null && R.OBJ[t.o].hp) this.gauge(i % this.W, Math.floor(i / this.W), t.hp, R.OBJ[t.o].hp); });
   }
+  // enemy traps a Trapper has got close enough to notice; once seen, they stay on show
+  spy() { if (this.state) for (const t of this.state.traps || []) if (t.side !== this.me && !this.marks.has('t' + t.x + ',' + t.y) && R.knows(this.state, this.me, t)) this.mark({ k: 't' + t.x + ',' + t.y, x: t.x, y: t.y, kind: t.kind }); }
   mark(e) { const g = group(this.scene); g.position.copy(this.top(e.x, e.y)); if (e.kind === 'charge') { for (const x of [-0.12, 0, 0.12]) cyl(0.055, 0.055, 0.34, 0xe2392b, x, 0, 0, g, 8); blk(0.42, 0.08, 0.16, 0x3a3350, 0, 0.12, 0, g); cyl(0.09, 0.09, 0.05, 0xffd23a, 0, 0.34, 0, g, 10); } else { blk(0.6, 0.03, 0.6, 0x3a3350, 0, 0, 0, g); if (e.kind === 'trap') for (const [x, z] of [[-0.15, -0.15], [0.15, 0.15], [-0.15, 0.15], [0.15, -0.15]]) cone(0.07, 0.17, 0xcfdbe8, x, 0.02, z, g); else { blk(0.8, 0.025, 0.04, 0xffd23a, 0, 0.12, 0, g); for (const x of [-0.38, 0.38]) cyl(0.03, 0.03, 0.2, 0xd98a45, x, 0, 0, g, 6); } } this.print(g, this.look.prop); this.marks.set(e.k, g); }
   spear(e) { const w = loose('spear', this.look.fig); w.position.copy(this.top(e.x, e.y)); w.position.y += 0.62; w.rotation.set(Math.PI - 0.28, 0, 0.2); this.scene.add(w); this.dropped.set(e.id, w); }
   alight(m) { const f = this.flame.clone(); f.scale.setScalar(0.75); f.position.set(0, 0.45, -0.12); m.a.burn(f); }

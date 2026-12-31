@@ -30,9 +30,10 @@ function howTo(back) {
   <p><b>Attack:</b> anyone you can hit has a red marker with your chance to hit. Tap them, then tap Attack. A white marker means you\u2019d have to walk or reload first.</p>
   <p><b>Special moves:</b> tap the button, then an orange tile.</p>
   <p><b>Done?</b> Use your last AP on a stance like Watch or Defend, then End turn.</p>
+  <h2>Kits and passives</h2><p>Every kit has its own special moves, plus a passive that\u2019s always on. You\u2019ll see it when you pick the kit, or by tapping the fighter.</p>
   <h2>Not sure what something is?</h2><p>Tap it. Any fighter, crate, tree or fire will tell you about itself, even when it\u2019s not your turn.</p>
   <h2>Staying alive</h2><ul><li><b>Cover:</b> stand behind things. A half shield makes you ${R.COVER[1]}% harder to shoot, a full one ${R.COVER[2]}%.</li><li><b>Height:</b> being higher up adds accuracy, damage and range.</li><li><b>Fire</b> spreads through grass and timber. Water or a roll puts you out.</li><li><b>Shoving</b> people off ledges or into spikes works beautifully.</li></ul>
-  <h2>Reloading</h2><p>Guns run out. Reloading costs 2 AP and only happens when you tap Reload, or a button that says it will reload.</p>
+  <h2>Reloading</h2><p>Guns run out. Reloading costs 2 AP (1 with twin pistols) and only happens when you tap Reload, or a button that says it will reload.</p>
   <h2>Turn order online</h2><p>You\u2019re each dealt five numbers from 1 to 20. Bin one and give the rest to your squad, in secret.</p>
   <ul><li>The <b>split</b> is the average of all eight numbers in play.</li><li>The higher total goes first.</li><li>Each round has up to four turns: first player\u2019s fighters under the split, second player\u2019s, then the first player\u2019s on or over it, then the second player\u2019s.</li><li>The first player\u2019s lowest number always goes in the opening turn.</li></ul><p>The order never changes after that. It\u2019s along the top of the screen. Within a turn, use your people in any order.</p>
   <h2>Playing a mate</h2><p>Start a match and send them the code. Take your turns whenever you like, and if you\u2019re both there it plays live.</p>
@@ -92,9 +93,9 @@ function scout() {
   view.activeId = eyed ? eyed.id : u.id; const m = new Map(); if (eyed) m.set(R.key(eyed.x, eyed.y), 0xe2281c); else m.set(R.key(u.x, u.y), 0xffffff); view.paint(m); view.cover(null);
   const c = (q) => q.map((id) => R.SKILLS[id].name).join(', ');
   if (match && match.chosen) { $('#prep').innerHTML = `<div class="kit"><b>You\u2019re set.</b> The match starts once ${match.them} has picked kits. You can close this and come back.</div>${invite('Your kit pick')}`; return; }
-  $('#prep').innerHTML = `<div class="squad">${heroes().map((h) => `<button data-h="${h.id}" class="${h === u && !eyed ? 'on' : ''}" aria-label="${h.name}"><img src="${FACES[h.look]}" alt=""></button>`).join('')}<button id="begin">${match ? 'Next: turn order' : 'Fight!'}</button></div>` + (eyed
+  $('#prep').innerHTML = `<div class="squad">${heroes().map((h) => `<button data-h="${h.id}" class="${h === u && !eyed ? 'on' : ''}" aria-label="${h.name}"><img src="${FACES[h.look]}" alt=""></button>`).join('')}<button id="begin">${match ? 'Next' : 'Fight!'}</button></div>` + (eyed
     ? match ? `<div class="kit"><b>${eyed.name}.</b> ${BLURB[eyed.kind]} You\u2019ll see which kit ${match.them} picked when the match starts.</div>` : `<div class="kit"><b>${eyed.name}</b> ${eyed.hp} HP<br>${R.traits(eyed).join('. ')}.${eyed.skills.length ? ` <b>${c(eyed.skills)}.</b>` : ''}</div>`
-    : `<div class="kits">${L.map((q) => `<button data-kit="${q.id}" class="${q === l ? 'on' : ''}">${q.name}</button>`).join('')}</div><div class="kit"><b>${u.max} HP · ${u.apMax} AP${u.mpMax ? ` · ${u.mpMax} MP` : ''}${u.armour ? ` · armour ${u.armour}` : ''}${u.block ? ' · blocks' : ''}</b> ${R.WEAPONS[u.weapon].none ? '' : R.traits(u)[0] + '.'} ${l.tip}<br>${l.skills.map((id) => `<b>${R.SKILLS[id].name}</b> <i>${cost(R.SKILLS[id])}</i> ${R.SKILLS[id].tip}`).join('<br>')}<br>${u.stance ? `<b>${R.STANCES[u.stance].name}</b> <i>ends turn</i> ${R.STANCES[u.stance].tip}` : ''}</div>`);
+    : `<div class="kits">${L.map((q) => `<button data-kit="${q.id}" class="${q === l ? 'on' : ''}">${q.name}</button>`).join('')}</div><div class="kit"><b>${u.max} HP · ${u.apMax} AP${u.mpMax ? ` · ${u.mpMax} MP` : ''}${u.armour ? ` · armour ${u.armour}` : ''}${u.block ? ' · blocks' : ''}</b> ${R.WEAPONS[u.weapon].none ? '' : R.traits(u)[0] + '.'} ${l.tip}<br><b>Passive: ${l.pas.name}.</b> ${l.pas.tip}<br>${l.skills.map((id) => `<b>${R.SKILLS[id].name}</b> <i>${cost(R.SKILLS[id])}</i> ${R.SKILLS[id].tip}`).join('<br>')}<br>${u.stance ? `<b>${R.STANCES[u.stance].name}</b> <i>ends turn</i> ${R.STANCES[u.stance].tip}` : ''}</div>`);
 }
 $('#prep').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
@@ -216,7 +217,7 @@ function ui() {
   if (!u) return; if (match) title();
   const w = R.WEAPONS[u.weapon];
   $('#who').innerHTML = `<b>${u.name}</b> ${u.hp}/${u.max} hp · ${w.name}${w.ammo && u.ammo ? ` ${u.ammo}/${w.ammo}` : ''}${u.mpMax ? ` · ${u.mp}/${u.mpMax} MP` : ''}${w.ammo && !u.ammo ? ' <span class="chip">EMPTY</span>' : ''} <span class="pips${Math.max(u.ap, R.AP) > 8 ? ' many' : ''}">${'●'.repeat(u.ap)}${'○'.repeat(Math.max(0, u.apMax - u.ap))}</span>`;
-  view.paint(human ? lit(u) : new Map()); view.aim(human ? targets(u) : null); showNote();
+  view.spy(); view.paint(human ? lit(u) : new Map()); view.aim(human ? targets(u) : null); showNote();
   let info = '', btn = [];
   view.cover(human ? (sel && sel.kind === 'move' ? sel : sel ? null : u) : null);
   if (human) {
@@ -229,7 +230,7 @@ function ui() {
       }
       if (R.atGun(S, u)) { const can = R.canGun(S, u, v) && u.ap >= R.WEAPONS.ballista.ap; btn.push(`<button data-a="gun" ${can ? '' : 'disabled'}>Ballista<small>${can ? R.odds(S, R.gunner(u), v).hit + '% · 4 AP' : '—'}</small></button>`); }
       const o = base.why ? null : R.odds(S, u, v, {}, base.node || u);
-      info = `<b>${v.name}</b> ${v.hp}/${v.max} hp${base.reload ? ' \u00B7 <b>your gun\u2019s empty</b>' : ''}. ` + (base.why || `${o.lo}–${o.hi} damage${base.reload ? ' · reloading adds 2 AP' : ''}${base.node ? ' · walks into range' : ''}${o.why.length ? ' · ' + o.why.join(', ') : ''}`);
+      info = `<b>${v.name}</b> ${v.hp}/${v.max} hp${base.reload ? ' \u00B7 <b>your gun\u2019s empty</b>' : ''}. ` + (base.why || `${o.lo}–${o.hi} damage${base.reload ? ' · reloading adds ' + R.reloadCost(u) + ' AP' : ''}${base.node ? ' · walks into range' : ''}${o.why.length ? ' · ' + o.why.join(', ') : ''}`);
     } else if (sel && sel.kind === 'friend') info = `<b>${v.name}</b> ${v.hp}/${v.max} hp · ${R.WEAPONS[v.weapon].name}`;
     else if (sel && (sel.kind === 'move' || sel.kind === 'look')) {
       const t = R.tileAt(S, sel.x, sel.y), up = R.stand(t) - R.stand(R.tileAt(S, u.x, u.y)), bits = [];
@@ -255,7 +256,7 @@ function ui() {
       const t = best(u);
       if (!w.none) btn.push(`<button data-a="pick" ${t ? '' : 'disabled'}>Attack<small>${t ? w.name : u.ap < w.ap ? 'need ' + w.ap + ' AP' : 'no target'}</small></button>`);
       for (const id of u.skills) { const k = R.SKILLS[id]; btn.push(`<button data-a="skill" data-s="${id}" ${R.skillTargets(S, u, id).length ? '' : 'disabled'}>${k.name}<small>${u.cds[id] > 0 ? 'in ' + u.cds[id] : cost(k)}</small></button>`); }
-      if (w.ammo) btn.push(`<button data-a="reload" ${u.ammo < w.ammo && u.ap >= 2 ? '' : 'disabled'}>Reload<small>2 AP</small></button>`);
+      if (w.ammo) btn.push(`<button data-a="reload" ${u.ammo < w.ammo && u.ap >= R.reloadCost(u) ? '' : 'disabled'}>Reload<small>${R.reloadCost(u)} AP</small></button>`);
       if (u.burn) btn.push(`<button data-a="douse" ${u.ap >= 2 ? '' : 'disabled'}>Roll<small>fire out · 2 AP</small></button>`);
       else if (u.stance) btn.push(`<button data-a="watch" ${R.stanceReady(S, u) ? '' : 'disabled'}>${R.STANCES[u.stance].name}<small>${u.stance === 'defend' ? 'reach ' + R.defendSteps(u) : 'ends turn'}</small></button>`);
       btn.push(match ? `<button data-a="end" class="${sure ? 'on' : ''}">${sure ? 'Really end?' : 'End turn'}<small>${spare().length ? spare().length + ' with AP left' : 'everyone up now'}</small></button>` : '<button data-a="end">End turn</button>');
@@ -282,7 +283,8 @@ const chip = (q) => `<span class="chip${q.good ? ' good' : ''}">${q.icon} ${q.na
 function aboutUnit(u) {
   const l = R.statuses(S, u), out = [`<b>${u.name}</b> ${u.hp}/${u.max} HP${u.armour ? ` \u00B7 armour ${u.armour}` : ''}${u.mpMax ? ` \u00B7 ${u.mp}/${u.mpMax} MP` : ''} \u00B7 ${u.side === side ? 'yours' : match ? match.them + '\u2019s' : 'enemy'}`];
   for (const q of l) out.push(`<p>${chip(q)}${q.tip}</p>`);
-  const t = R.traits(u); if (t.length) out.push(`<p>${t.join('. ')}.</p>`);
+  const pas = R.passive(u); if (pas) out.push(`<p><b>Passive: ${pas.name}.</b> ${pas.tip}</p>`);
+  const t = R.traits(u).filter((q) => !pas || !q.startsWith(pas.name + ':')); if (t.length) out.push(`<p>${t.join('. ')}.</p>`);
   if (u.skills.length) out.push(`<p><b>Moves:</b> ${u.skills.map((k) => R.SKILLS[k].name + (u.cds[k] > 0 ? ` (in ${u.cds[k]})` : '')).join(', ')}${u.stance ? ', ' + R.STANCES[u.stance].name : ''}</p>`);
   if (match && S.cut != null) out.push(`<p><b>Turn order:</b> ${u.num ? `number ${u.num}, ` : ''}acts in turn ${[0, 1, 2, 3].find((i) => R.slotSide(S, i) === u.side && !!u.late === i > 1) + 1} of the round.</p>`);
   const d = describe(R.tileAt(S, u.x, u.y)); if (d) out.push(`<p><b>Standing on:</b> ${d}</p>`); return out.join('');
@@ -467,7 +469,7 @@ function open(code) {
     },
     idle: () => {
       if (match !== here) return; busy = false; if (S.over || match.quit) return result();
-      if (match.mine) { const u = cur(); if (!u || u.hp <= 0 || !R.isUp(S, u) || u.ap <= 0) { const n = R.alive(S, side).filter((q) => R.isUp(S, q)).sort((a, b) => (b.ap > 0) - (a.ap > 0) || b.init - a.init)[0]; if (n) pickUnit(n); } else { view.activeId = u.id; view.lookAt(u); } } else { sel = null; mode = null; }
+      if (match.mine) { const u = cur(); if (!u || u.hp <= 0 || !R.isUp(S, u) || (u.ap <= 0 && !u.free)) { const n = R.alive(S, side).filter((q) => R.isUp(S, q)).sort((a, b) => (b.ap > 0) - (a.ap > 0) || b.init - a.init)[0]; if (n) pickUnit(n); } else { view.activeId = u.id; view.lookAt(u); } } else { sel = null; mode = null; }
       if (match.mine && wasMine === false && can('buzz')) App.buzz(); wasMine = match.mine; ui();
     },
   });
