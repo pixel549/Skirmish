@@ -15,3 +15,6 @@ const page = fs.readFileSync('src/page.html', 'utf8').replace('/*GAME*/', () => 
 fs.writeFileSync(`dist/Skirmish_v${VERSION}.html`, page);
 fs.writeFileSync('index.html', page);   // what the website serves
 console.log((page.length / 1e6).toFixed(2) + ' MB');
+// the text version, for browsers without 3D
+const plain = await build({ entryPoints: ['src/plain.js'], bundle: true, write: false, format: 'iife', minify: true, define: { __DB__: JSON.stringify(DB) } });
+fs.writeFileSync('plain.html', fs.readFileSync('src/plain.html', 'utf8').replace('/*GAME*/', () => plain.outputFiles[0].text.replace(/<\/script/g, '<\\/script')));

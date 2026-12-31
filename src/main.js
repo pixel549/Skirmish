@@ -6,7 +6,9 @@ import { Match, RULES, other, readPlayer, writePlayer } from './match.js';
 import { NOW, cleanCode, cleanDb, findCode, newCode, peek } from './net.js';
 
 const $ = (s) => document.querySelector(s);
-const view = new View($('#board'), $('#marks'));
+let view; try { view = new View($('#board'), $('#marks')); } catch (e) {
+  $('#sheet').innerHTML = `<h1>No 3D here</h1><p>This browser can\u2019t draw the game. Try Chrome, Edge, Firefox or Safari with hardware (graphics) acceleration switched on.</p><a class="big" href="plain.html${location.hash}">Play in plain text</a>`; $('#sheet').hidden = false; throw e;
+}
 const store = { get() { try { return JSON.parse(localStorage.getItem('skirmish') || '{}'); } catch (e) { return {}; } }, set(v) { try { localStorage.setItem('skirmish', JSON.stringify(Object.assign(this.get(), v))); } catch (e) { /* fine */ } } };
 // portraits are drawn the first time they're wanted
 const FACES = new Proxy({}, { get: (o, k) => (typeof k !== 'string' ? undefined : o[k] ||= view.portraits([R.LOADOUTS[k] ? k + ':' + R.LOADOUTS[k][0].id : k])[R.LOADOUTS[k] ? k + ':' + R.LOADOUTS[k][0].id : k]) });
