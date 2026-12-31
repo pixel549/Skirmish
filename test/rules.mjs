@@ -1,0 +1,88 @@
+// One small scene per rule. Fails loudly.
+import assert from 'node:assert';
+import * as R from '../src/rules.js';
+const T = (s, x, y) => R.tileAt(s, x, y);
+function scene(set = {}) {   // a bare 10x13 board; units moved out of the way unless placed
+  const s = R.newFight(5, ['vanguard', 'ranger', 'mage', 'marksman'], 1, undefined, 1); s.map.forEach((t) => Object.assign(t, { h: 0, o: null, g: false, fire: 0 }));
+  s.units.forEach((u, i) => { u.x = i % s.W; u.y = i < s.W ? s.D - 1 : s.D - 2; u.ap = 6; u.armour = 0; u.dm = 0; u.block = u.guard = u.heavy = false; u.move = 1; u.hp = u.max = 200; }); for (const k in set) { const [x, y] = k.split(',').map(Number); Object.assign(T(s, x, y), set[k]); } return s;
+}
+const who = (s, k) => s.units.find((u) => u.kind === k), foe = (s) => s.units.find((u) => u.side === 'foe'), put = (u, x, y) => { u.x = x; u.y = y; return u; };
+const tests = {
+  'climbing costs more, and some things cannot be climbed'() {
+    const cost = (o) => { const s = scene({ '5,4': { o } }), u = put(who(s, 'vanguard'), 5, 5); return R.stepCost(s, u, 5, 5, 5, 4); };
+    assert.deepEqual(['crate', 'rock', 'wall', 'tower', 'rubble', 'water'].map(cost), [2, 3, 4, 3, 2, 2]); for (const o of ['tree', 'barrel', 'pillar']) assert.equal(cost(o), Infinity);
+  },
+  'cover: half, full, none from behind, none from well above'() {
+    const s = scene({ '5,4': { o: 'crate' } }), f = { x: 5, y: 0 }, me = { x: 5, y: 5 }; assert.equal(R.cover(s, f, me), 1); assert.equal(R.cover(s, { x: 5, y: 10 }, me), 0);
+    T(s, 5, 4).o = 'wall'; assert.equal(R.cover(s, f, me), 2); T(s, 5, 4).o = 'crate'; T(s, 5, 0).h = 2; assert.equal(R.cover(s, f, me), 0); T(s, 5, 0).h = 0; T(s, 5, 4).o = null; T(s, 5, 5).g = true; assert.equal(R.cover(s, f, me), 1);
+  },
+  'height helps accuracy, damage and range'() {
+    const s = scene(), u = put(who(s, 'ranger'), 5, 9), v = put(foe(s), 5, 5); u.weapon = 'bow'; const a = R.odds(s, u, v); T(s, 5, 9).h = 2; const b = R.odds(s, u, v); assert(b.hit > a.hit && b.hi === a.hi + 2); put(v, 5, 0); assert(R.canHit(s, u, v)); T(s, 5, 9).h = 0; assert(!R.canHit(s, u, v));
+  },
+  'grass burns over several rounds, spreads, and leaves ash'() {
+    const set = {}; for (let x = 0; x < 9; x++) set[x + ',4'] = { g: true }; const s = scene(set), ev = []; R.ignite(s, 0, 4, ev); let most = 0, rounds = 0;
+    while (s.map.some((t) => t.fire) && rounds < 60) { s.turn = s.order.length - 1; s.round = 2; R.nextTurn(s); rounds++; most = Math.max(most, s.map.filter((t) => t.fire).length); } assert(rounds >= 3 && most >= 2 && s.map.filter((t) => t.ash).length >= 3, `${rounds} ${most}`);
+  },
+  'burning hurts each turn; water puts it out; no attacking from water'() {
+    const s = scene({ '5,4': { o: 'water' } }), u = put(who(s, 'ranger'), 5, 5), v = put(foe(s), 5, 2); u.burn = 3; R.move(s, u, 5, 4); assert.equal(u.burn, 0); u.ap = 6; assert(!R.canHit(s, u, v)); assert.deepEqual(R.attack(s, u, v), []); assert.deepEqual(R.overwatch(s, u), []);
+    u.burn = 3; T(s, 5, 4).o = null; const hp = u.hp; s.turn = s.order.indexOf(u.id) - 1; s.round = 2; R.nextTurn(s); assert.equal(u.hp, hp - 3); assert(R.douse(s, u).length && !u.burn);
+  },
+  'running through grass while alight sets it off'() { const s = scene({ '5,4': { g: true } }), u = put(who(s, 'vanguard'), 5, 5); u.burn = 3; R.move(s, u, 5, 3); assert(T(s, 5, 4).fire > 0); },
+  'a boulder breaks into rubble on its tile and one or two beside it'() { for (let i = 0; i < 40; i++) { const s = scene({ '5,4': { o: 'rock' } }); for (let k = 0; k < i; k++) s.r(); R.smash(s, 5, 4, []); const n = s.map.filter((t) => t.o === 'rubble').length; assert(T(s, 5, 4).o === 'rubble' && (n === 2 || n === 3)); assert.equal(R.cover(s, { x: 5, y: 0 }, { x: 5, y: 5 }), 0); } },
+  'shoving into pits, spikes, water and fire'() {
+    const go = (t) => { const s = scene({ '5,3': t }), u = put(who(s, 'vanguard'), 5, 5), v = put(foe(s), 5, 4); R.useSkill(s, u, 'shove', 5, 4); return { s, v, lost: 200 - v.hp }; };
+    let q = go({ o: 'pit' }); assert.equal(q.lost, 10); assert.equal(R.stepCost(q.s, null, 5, 3, 5, 2), 4); assert.equal(go({ o: 'spikes' }).lost, 8); assert.equal(go({ o: 'water' }).lost, 0); assert.equal(go({ g: true, fire: 2 }).v.burn, 3); assert.equal(go({ o: 'wall' }).lost, 5);
+  },
+  'nobody walks through a hazard, but can choose to stop on one'() { const s = scene({ '5,4': { o: 'spikes' } }), u = put(who(s, 'vanguard'), 5, 5), P = R.paths(s, u); assert(P.has(R.key(5, 4))); let n = P.get(R.key(5, 3)); assert(R.routeTo(n).every((q) => !(q.x === 5 && q.y === 4))); R.move(s, u, 5, 4); assert.equal(u.hp, 194); },
+  'a blast brings a tower down with whoever is on it'() { const s = scene({ '5,4': { o: 'tower', hp: 5 }, '5,3': { o: 'barrel' } }), v = put(foe(s), 5, 4); assert.equal(R.stand(T(s, 5, 4)), 3); R.smash(s, 5, 3, []); assert.equal(T(s, 5, 4).o, 'rubble'); assert(v.hp <= 200 - 8 - 9); },
+  'blasts wear scenery down by its HP'() { const s = scene({ '5,4': { o: 'wall' }, '5,3': { o: 'barrel' }, '4,3': { o: 'crate' } }); R.smash(s, 5, 3, []); assert(T(s, 5, 4).o === 'wall' && T(s, 5, 4).hp >= 8 && T(s, 5, 4).hp <= 14); assert.equal(T(s, 4, 3).o, null); for (let i = 0; i < 2 && T(s, 5, 4).o === 'wall'; i++) { T(s, 5, 3).o = 'barrel'; R.smash(s, 5, 3, []); } assert.equal(T(s, 5, 4).o, 'rubble'); },
+  'Defend: runs in and takes the blow, once, within half the spare AP'() {
+    const go = (ap, x) => { const s = scene(), d = put(who(s, 'vanguard'), x, 9), m = put(who(s, 'mage'), 5, 5), f = put(foe(s), 5, 4); f.weapon = 'sword'; d.ap = ap; R.defend(s, d); for (let i = 0; i < 12; i++) { f.ap = 6; R.attack(s, f, m); } return { s, d, m }; };
+    let q = go(6, 5); assert(q.d.hp < 200 || q.d.y < 9); assert(q.m.hp < 200 && q.d.defend === null); q = go(1, 5); assert(q.d.y === 9 && q.d.hp === 200);
+  },
+  'Taunt makes them come for you, for one turn'() { let n = 0; for (let i = 0; i < 60; i++) { const s = scene(); for (let k = 0; k < i; k++) s.r(); const d = put(who(s, 'vanguard'), 5, 5), f = put(foe(s), 5, 3); f.boss = false; put(who(s, 'mage'), 4, 3).hp = 1; R.useSkill(s, d, 'taunt', 5, 5); if (f.taunt) { n++; f.weapon = 'sword'; f.skills = []; f.ap = 6; for (let k = 0; k < 6 && R.aiStep(s, f).length; k++); assert.equal(who(s, 'mage').hp, 1); s.turn = s.order.indexOf(f.id); R.nextTurn(s); assert.equal(f.taunt, null); } } assert(n > 20 && n < 52, String(n)); },
+  'Swipe hits three tiles, Thrust two in a line'() { const s = scene(), u = put(who(s, 'vanguard'), 5, 5), F = R.alive(s, 'foe'); [[4, 4], [5, 4], [6, 4], [5, 3]].forEach(([x, y], i) => put(F[i], x, y)); const area = (id) => R.skillArea(s, u, id, 5, 4).map((t) => t.x + ',' + t.y).sort().join(' '); assert.equal(area('swipe'), '4,4 5,4 6,4'); assert.equal(area('thrust'), '5,3 5,4'); const hit = R.useSkill(s, u, 'swipe', 5, 4).filter((e) => e.t === 'hurt' || (e.t === 'say' && e.text === 'Miss')); assert.equal(hit.length, 3); },
+  'the spear: throw it, +2 AP, no attacks, fetch it'() { const s = scene(), u = put(who(s, 'vanguard'), 5, 7), v = put(foe(s), 5, 3); R.equip(s, u, 'spear'); u.ap = 6; assert(R.canHit(s, u, put(v, 5, 5))); put(v, 5, 3); R.useSkill(s, u, 'throw', 5, 3); assert(u.unarmed && s.drops.length === 1 && !R.canHit(s, u, put(v, 5, 6))); s.turn = s.order.indexOf(u.id) - 1; s.round = 2; put(v, 0, 0); R.nextTurn(s); assert.equal(u.ap, 8); const d = s.drops[0]; R.move(s, u, d.x, d.y); assert(!u.unarmed && !s.drops.length); },
+  'twin shields: shove 1 or 2, slam, bunker'() {
+    const mk = () => { const s = scene(), u = put(who(s, 'vanguard'), 5, 7), v = put(foe(s), 5, 6); R.equip(s, u, 'shields'); assert(u.max === 52 && u.apMax === 6); u.ap = 5; return { s, u, v }; }; let q = mk(); assert(!R.canHit(q.s, q.u, q.v)); R.useSkill(q.s, q.u, 'shove', 5, 6); assert.equal(q.v.y, 5); q = mk(); R.useSkill(q.s, q.u, 'heave', 5, 6); assert.equal(q.v.y, 4);
+    q = mk(); const m = put(who(q.s, 'mage'), 6, 7); R.useSkill(q.s, q.u, 'slam', 5, 7); assert(q.v.y === 4 && m.x === 8); q = mk(); put(q.v, 5, 6); R.useSkill(q.s, q.u, 'bunker', 6, 6); q.v.weapon = 'sword'; for (const [x, y, safe] of [[5, 6, true], [6, 7, true], [6, 6, true], [4, 7, false], [5, 8, false]]) assert.equal(R.odds(q.s, put(q.v, x, y), q.u).hit === 0, safe, `${x},${y}`);
+  },
+  'a block halves the first hit each round'() { const s = scene(), u = put(who(s, 'ranger'), 5, 5), v = put(foe(s), 5, 2); v.block = v.guard = true; let ok = 0; for (let i = 0; i < 60; i++) { v.guard = true; v.hp = 200; u.ap = 6; u.weapon = 'bow'; const e = R.attack(s, u, v).find((q) => q.t === 'hurt'); if (!e) continue; assert(!v.guard && (e.crit || e.n <= 5), String(e.n)); ok++; } assert(ok > 10); },
+  'enemy builds differ, one alpha at most, every look exists'() { const seen = new Set(); for (let i = 0; i < 900; i++) { const s = R.newFight(i, ['vanguard', 'ranger', 'mage', 'marksman'], 1 + i % 9), F = R.alive(s, 'foe'); F.forEach((u) => { seen.add(u.look); assert(R.LOOKS.includes(u.look), u.look); assert(u.hp > 0); }); assert(F.filter((u) => u.look === 'wolf:alpha').length <= 1); } for (const k of ['soldier:sword', 'soldier:spear', 'soldier:shield', 'soldier:spearshield', 'wolf:young', 'wolf:alpha', 'warlord:shield', 'troll:boulder', 'captain:orders']) assert(seen.has(k), k); },
+  'heading somewhere far goes as far as it can along the quickest way'() { const s = scene({ '5,6': { o: 'spikes' }, '4,8': { o: 'tree' } }), u = put(who(s, 'ranger'), 5, 11), q = R.trek(s, u, 5, 0); assert(q.stop.cost <= 6 && q.stop.cost > 4 && q.turns >= 2 && q.path.every((n) => !R.bad(T(s, n.x, n.y)))); const c = Math.ceil(q.stop.cost); R.move(s, u, q.stop.x, q.stop.y); assert(u.x === q.stop.x && u.y === q.stop.y && u.ap === 6 - c); u.rooted = true; assert.equal(R.trek(s, u, 5, 0), null); },
+  'every kit can be worn, and every special move does something'() {
+    const quiet = new Set(['guardian']); for (const kind in R.CLASSES) for (const l of R.loadoutsOf(kind)) for (const id of l.skills) {
+      const s = R.newDuel(3, [{ kind, id: l.id }, { kind: 'vanguard' === kind ? 'rogue' : 'vanguard', id: null }, { kind: kind === 'mage' ? 'cleric' : 'mage', id: null }, { kind: kind === 'ranger' ? 'sapper' : 'ranger', id: null }], [{ kind: 'reaver', id: 'axe' }, { kind: 'rogue', id: 'daggers' }, { kind: 'ranger', id: 'shortbow' }, { kind: 'cleric', id: 'mace' }], { flat: true, size: 1 });
+      const u = s.units.find((q) => q.side === 'hero' && q.kind === kind), F = s.units.filter((q) => q.side === 'foe'), M = s.units.filter((q) => q.side === 'hero' && q !== u); M.forEach((q, i) => put(q, i, 12)); put(u, 5, 6); F.forEach((q, i) => put(q, 1 + i * 2, 0)); put(F[0], 5, 5); put(M[0], 3, 8).hp = 5; put(M[1], 9, 12).hp = id === 'revive' ? 0 : 9; if (id === 'revive') put(M[1], 4, 7); u.ap = 6; u.hp -= 5; if (id === 'roll') T(s, 6, 6).o = 'barrel'; if (['toss', 'throw', 'drag', 'chain', 'smite', 'spot', 'duel', 'pierce', 'steady', 'pin', 'fan', 'ricochet', 'leap'].includes(id)) put(F[0], 5, 4); if (u.weapon === 'sawnoff') put(F[0], 5, 5); if (id === 'lower') T(s, 5, 5).h = 2;
+      const t = R.skillTargets(s, u, id); assert(t.length, `${kind} ${l.id} ${id}: nothing to aim at`); const aim = t.find((q) => q.x === F[0].x && q.y === F[0].y) || t[0], before = JSON.stringify([s.map, s.units.map((q) => ({ ...q, ap: 0, mp: 0, cds: 0, face: 0 })), s.traps, s.charges]); const ev = R.useSkill(s, u, id, aim.x, aim.y); assert(ev.length, id); const after = JSON.stringify([s.map, s.units.map((q) => ({ ...q, ap: 0, mp: 0, cds: 0, face: 0 })), s.traps, s.charges]); assert(before !== after || ev.some((e) => e.t === 'attack' || e.t === 'say' && /Miss|free/.test(e.text)), `${id} did nothing`);
+    }
+  },
+  'stances: slip, retaliate, quick draw, ward, guardian, dig in'() {
+    const go = (kind, fn, weapon = 'sword') => { const s = scene(), u = put(who(s, 'vanguard'), 5, 5), f = put(foe(s), 5, 4); f.weapon = weapon; u.kind = kind; R.equip(s, u, R.loadoutsOf(kind)[0].id); u.hp = u.max = 200; u.armour = 0; u.block = u.guard = false; u.ap = 6; u.stance = R.CLASSES[kind].stance; assert(R.overwatch(s, u).length && u.ap === 0, kind); f.ap = 6; fn(s, u, f); };
+    go('rogue', (s, u, f) => { R.attack(s, f, u); assert(u.hp === 200 && !u.slip && u.y !== 5); }); go('mage', (s, u, f) => { for (let i = 0; i < 9 && u.ward === 8; i++) { f.ap = 6; R.attack(s, f, u); } assert(u.ward < 8); });
+    go('reaver', (s, u, f) => { let n = 0; for (let i = 0; i < 12 && u.retal; i++) { f.ap = 6; R.attack(s, f, u); n++; } assert(!u.retal); }); go('gunslinger', (s, u, f) => { const ev = R.attack(s, f, u); assert(ev.findIndex((e) => e.t === 'attack' && e.id === u.id) < ev.findIndex((e) => e.t === 'attack' && e.id === f.id) && !u.quick); });
+    go('sapper', (s, u) => { assert.equal(R.cover(s, { x: 5, y: 0 }, u), 1); u.ap = 6; R.move(s, u, 5, 6); assert(!u.dug); }); go('cleric', (s, u, f) => { const m = put(who(s, 'ranger'), 4, 4); m.hp = 50; for (let i = 0; i < 12 && u.guardian; i++) { f.ap = 6; R.attack(s, f, m); } assert(!u.guardian); });
+  },
+  'backstab, hidden traps, wet lightning, ice, smoke, charges, hound'() {
+    let s = scene(), u = put(who(s, 'vanguard'), 5, 5), v = put(foe(s), 5, 4); u.kind = 'rogue'; R.equip(s, u, 'daggers'); v.face = { dx: 0, dy: 1 }; const a = R.odds(s, u, v).hi; v.face = { dx: 0, dy: -1 }; assert.equal(R.odds(s, u, v).hi, a * 2);
+    s = scene(); u = put(who(s, 'vanguard'), 5, 9); u.kind = 'rogue'; R.equip(s, u, 'trapper'); u.ap = 6; R.useSkill(s, u, 'trap', 5, 7); v = put(foe(s), 5, 3); v.ap = 6; R.move(s, v, 5, 8); assert(v.y === 7 && v.hp === 191 && !s.traps.length);
+    s = scene({ '4,3': { o: 'water' }, '5,3': { o: 'water' }, '6,3': { o: 'water' }, '7,3': { o: 'water' }, '8,3': { o: 'water' } }); u = put(who(s, 'mage'), 5, 7); R.equip(s, u, 'storm'); u.ap = 6; const F = R.alive(s, 'foe'); F.forEach((q, i) => put(q, i, 0)); put(F[0], 4, 3); put(F[1], 8, 3); R.useSkill(s, u, 'chain', 4, 3); assert(F[0].hp < 200 && F[1].hp < 200);
+    R.equip(s, u, 'frost'); u.ap = 6; R.useSkill(s, u, 'freeze', 7, 3); assert(T(s, 7, 3).o === 'ice' && R.canAct(s, F[1]) && F[1].slow); const c = put(F[2], 5, 0); assert(R.sight(s, u, c)); T(s, 5, 4).smoke = 2; assert(!R.sight(s, u, c));
+    s = scene(); u = put(who(s, 'vanguard'), 5, 9); u.kind = 'sapper'; R.equip(s, u, 'demo'); u.ap = 6; R.useSkill(s, u, 'charge', 5, 7); v = put(foe(s), 5, 6); s.round = 2; s.turn = s.order.indexOf(u.id) - 1; R.nextTurn(s); assert(v.hp < 190 && !s.charges.length);
+    u = who(s, 'ranger'); const n = s.units.length; R.equip(s, u, 'hound'); assert(s.units.length === n + 1 && s.order[s.order.indexOf(u.id) + 1] === s.units[n].id); R.equip(s, u, 'longbow'); assert(s.units.length === n && s.order.length === n);
+  },
+  'a pillar topples away from the blast'() { const s = scene({ '5,4': { o: 'pillar' } }), v = put(foe(s), 5, 2); R.smash(s, 5, 4, [], { x: 5, y: 5 }); assert(T(s, 5, 3).o === 'rubble' && T(s, 5, 2).o === 'rubble' && v.hp === 191); },
+  'supplies and ballista'() { const s = scene({ '5,4': { o: 'cache' }, '7,9': { o: 'ballista' } }), u = put(who(s, 'marksman'), 5, 5); u.hp = 100; u.ammo = 0; u.cds = { steady: 3 }; R.move(s, u, 5, 4); assert(u.hp === 112 && u.ammo === 3 && !u.cds.steady && !T(s, 5, 4).o); put(u, 7, 9); u.ap = 6; const v = put(foe(s), 7, 0); assert(R.canGun(s, u, v)); assert(R.fireGun(s, u, v).length && u.weapon === 'rifle' && u.ap === 2); },
+  'scenery can be broken by hand'() { const s = scene({ '5,4': { o: 'crate' } }), u = put(who(s, 'vanguard'), 5, 5); for (let i = 0; i < 6 && T(s, 5, 4).o; i++) { u.ap = 6; R.breakIt(s, u, 5, 4); } assert.equal(T(s, 5, 4).o, null); },
+  'your formation is kept, enemies stay in their rows, maps vary in size'() {
+    const form = { vanguard: [2, 0], ranger: [0, 1], mage: [1, 2], marksman: [2, 2] }, areas = [], starts = new Set();
+    for (let i = 0; i < 400; i++) { const s = R.newFight(i, Object.keys(form), 1 + i % 5, form); areas.push(s.W * s.D); starts.add(s.start.x); for (const k in form) { const u = who(s, k); assert(u.x === s.start.x + form[k][0] && u.y === s.D - 3 + form[k][1]); } for (const f of R.alive(s, 'foe')) assert(f.y < s.rows && R.walkable(T(s, f.x, f.y)) && !R.bad(T(s, f.x, f.y))); assert(s.bonus >= 0 && (s.D > 20) === (s.bonus >= 5)); }
+    assert(Math.min(...areas) <= 143 && Math.max(...areas) >= 360 && starts.size > 6);
+  },
+  'soldiers form ranks and wolves split'() {
+    let ranks = 0, rn = 0, split = 0, wn = 0; for (let i = 0; i < 600; i++) { const s = R.newFight(i, ['vanguard', 'ranger', 'mage', 'marksman'], 2), F = R.alive(s, 'foe'), y = (q) => q.reduce((a, u) => a + u.y, 0) / q.length; if (s.style === 'ranks') { rn++; const m = F.filter((u) => !R.WEAPONS[u.weapon].shot), a = F.filter((u) => R.WEAPONS[u.weapon].shot); if (y(m) > y(a)) ranks++; } if (s.style === 'flank') { const w = F.filter((u) => u.kind === 'wolf'); if (w.length > 1) { wn++; if (Math.max(...w.map((u) => u.x)) - Math.min(...w.map((u) => u.x)) > s.W * 0.55) split++; } } }
+    assert(ranks / rn > 0.85, `ranks ${ranks}/${rn}`); assert(split / wn > 0.85, `split ${split}/${wn}`);
+  },
+};
+let bad = 0; for (const [n, f] of Object.entries(tests)) { try { f(); console.log('ok   ' + n); } catch (e) { bad++; console.log('FAIL ' + n + '\n     ' + e.stack.split('\n').slice(0, 6).join('\n     ')); } }
+process.exit(bad ? 1 : 0);

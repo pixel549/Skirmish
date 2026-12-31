@@ -1,0 +1,420 @@
+// The screens and the finger: choose a squad, fight, carry on to the next fight.
+import * as R from './rules.js';
+import { View, HATCH } from './view.js';
+import { sfx, muted, setMuted } from './sfx.js';
+import { Match, other, readPlayer, writePlayer } from './match.js';
+import { NOW, cleanCode, cleanDb, newCode, peek } from './net.js';
+
+const $ = (s) => document.querySelector(s);
+const view = new View($('#board'), $('#marks'));
+const store = { get() { try { return JSON.parse(localStorage.getItem('skirmish') || '{}'); } catch (e) { return {}; } }, set(v) { try { localStorage.setItem('skirmish', JSON.stringify(Object.assign(this.get(), v))); } catch (e) { /* fine */ } } };
+// portraits are drawn the first time they're wanted
+const FACES = new Proxy({}, { get: (o, k) => (typeof k !== 'string' ? undefined : o[k] ||= view.portraits([R.LOADOUTS[k] ? k + ':' + R.LOADOUTS[k][0].id : k])[R.LOADOUTS[k] ? k + ':' + R.LOADOUTS[k][0].id : k]) });
+let S = null, party = [], form = {}, depth = 1, seed = 1, busy = false, mode = null, sel = null, auto = false, gen = 0;
+// online: the match being played, which side we are ('hero' starts at the bottom), and who's picked to act
+let match = null, side = 'hero', active = null, sure = false;
+const cur = () => (match ? S && R.byId(S, active) : R.current(S)), theirs = () => other(side);
+
+const BLURB = { vanguard: 'Tough. Shoves people off ledges.', reaver: 'Big axe, big hits.', rogue: 'Fast, cheap stabs, leaps about.', ranger: 'Bow. Pins runners down.', gunslinger: 'Six-shooter. Fans the hammer.', marksman: 'Long rifle. Hopeless up close.', sapper: 'Scattergun and grenades.', mage: 'Bolts and fireballs.', cleric: 'Keeps the others upright.' };
+
+const FOURSOME = ['vanguard', 'ranger', 'gunslinger', 'mage'];
+const HELP = `<details><summary>How it works</summary><p><b>Turns.</b> ${R.AP} action points each, more in round one on a big map. Bright tiles leave enough to attack; striped ones don't. Tap a tile or enemy to see what you'd get, tap again to do it. Tap anything else to find out what it is.</p>
+<p><b>Cover.</b> Shields show which sides of a tile are protected: half shield −${R.COVER[1]}% to be shot, full shield −${R.COVER[2]}%. Long grass counts as half. Cover is no use against someone well above it.</p>
+<p><b>Height.</b> Each level above your target adds accuracy, damage and range. You can climb crates, boulders, walls and towers for extra AP.</p>
+<p><b>Shields.</b> Anyone with a shield halves the first hit each round, unless flanked. Before each fight, tap enemies to see what they do, then pick your kit to suit.</p>
+<p><b>Magic.</b> Mages and Clerics spend MP and get 1 back each turn.</p>
+<p><b>Trouble.</b> Fire spreads through grass, oil, trees and timber. If you're alight, get in water or roll. Shove people into pits, spikes, water and flames. Scenery has HP: attack it, or catch it in a blast.</p>
+<p><b>Online.</b> You take turns with your whole squad, in any order: tap someone, or their picture, to use them. A match waits as long as you like, and moves play out live if you\u2019re both there. Someone taunted can only attack whoever did it.</p>
+<p><b>View.</b> Drag to look around, pinch to zoom, twist or use the arrows to turn. The magnifier steps between normal, close up and the whole map. Tap somewhere too far away to see the quickest way there.</p></details>`;
+function setup(goal = null) {
+  gen++; leave(); auto = false; eyed = null; document.body.classList.remove('scouting'); $('#prep').innerHTML = ''; $('#auto').classList.remove('on'); S = S || R.newFight(Date.now() >>> 0, FOURSOME, 1);
+  view.seat('hero'); view.load(S); view.dist = 24; $('#hud').hidden = true;
+  const chosen = new Set(store.get().party || FOURSOME);
+  const draw = () => {
+    $('#sheet').innerHTML = `<h1>${goal ? 'Your squad' : 'Skirmish'}</h1>${goal ? `<p>${goal.foe ? `${goal.foe.name} wants a fight. ` : ''}Pick four. They won\u2019t see who until you\u2019re both in.</p>` : `<button class="big blue" id="online">Play a mate online</button><p>Or fight the computer: pick four.${store.get().best ? ` Best run: ${store.get().best} fights.` : ''}</p>`}<div class="grid">${Object.entries(R.CLASSES).map(([k, c]) => `<button class="card${chosen.has(k) ? ' on' : ''}" data-c="${k}"><img src="${FACES[k]}" alt=""><b>${c.name}</b><small>${BLURB[k]}</small></button>`).join('')}</div>
+    <button class="big" id="go" ${chosen.size === 4 ? '' : 'disabled'}>Line up (${chosen.size}/4)</button>${goal ? '<button id="quit">Back</button>' : HELP}`;
+  };
+  draw(); $('#sheet').hidden = false; $('#sheet').scrollTop = 0;
+  $('#sheet').onclick = (e) => {
+    const c = e.target.closest('[data-c]');
+    if (c) { const k = c.dataset.c; if (chosen.has(k)) chosen.delete(k); else if (chosen.size < 4) chosen.add(k); draw(); return; }
+    if (e.target.id === 'go') { party = Object.keys(R.CLASSES).filter((k) => chosen.has(k)); store.set({ party }); depth = 1; arrange(goal); }
+    if (e.target.id === 'online' || e.target.id === 'quit') lobby();
+  };
+}
+// where everyone stands in the starting grid. It's kept for every fight until changed.
+function arrange(goal = null) {
+  const old = store.get().form || {}, ok = party.every((k) => old[k]) && new Set(party.map((k) => String(old[k]))).size === party.length;
+  form = ok ? Object.fromEntries(party.map((k) => [k, old[k]])) : R.defaultForm(party); let held = null;
+  const at = (x, y) => party.find((k) => form[k][0] === x && form[k][1] === y);
+  const draw = () => {
+    let cells = ''; for (let y = 0; y < R.FORM; y++) for (let x = 0; x < R.FORM; x++) { const k = at(x, y); cells += `<button data-x="${x}" data-y="${y}" class="${k && k === held ? 'on' : ''}" aria-label="${k ? R.CLASSES[k].name : 'Empty'}">${k ? `<img src="${FACES[k]}" alt=""><small>${R.CLASSES[k].name}</small>` : ''}</button>`; }
+    $('#sheet').innerHTML = `<h1>Line up</h1><p>${held ? `Where should the ${R.CLASSES[held].name} stand?` : 'Tap someone, then tap where they should stand.'}</p><div class="side">▲ Enemy</div><div class="form">${cells}</div>
+      <p>You always start like this. Where along your edge is down to luck.</p><button class="big" id="fight">${goal ? goal.code ? 'Join the match' : 'Make the match' : 'Fight ' + depth}</button><button id="back">Change squad</button>`;
+  };
+  draw(); $('#sheet').hidden = false; $('#sheet').scrollTop = 0;
+  $('#sheet').onclick = (e) => {
+    const b = e.target.closest('[data-x]');
+    if (b) { const x = +b.dataset.x, y = +b.dataset.y, k = at(x, y); if (held) { if (k && k !== held) form[k] = form[held]; form[held] = [x, y]; held = null; store.set({ form }); } else held = k || null; draw(); }
+    else if (e.target.id === 'fight') { store.set({ form }); if (goal) enter(goal, e.target); else start(); } else if (e.target.id === 'back') { S = null; setup(goal); }
+  };
+}
+function start() {
+  gen++; seed = (Math.random() * 2 ** 31) | 0;
+  S = R.newFight(seed, party, depth, form); sel = null; mode = null; busy = false;
+  view.load(S); $('#sheet').hidden = true; $('#hud').hidden = false;
+  log(`${depth}. ${S.band}`);
+  const kept = store.get().kits || {}; for (const u of heroes()) if (kept[u.kind] && R.LOADOUTS[u.kind]) { R.equip(S, u, kept[u.kind]); view.swap(u); } view.sync();
+  scouting = heroes()[0]; const boss = R.alive(S, theirs()).find((u) => u.boss); if (boss) card(boss); scout();
+}
+// ---------- before the fight: look the place over, then pick everyone's kit ----------
+const heroes = () => S.units.filter((u) => u.side === side && !u.pet);
+let scouting = null, eyed = null;
+const cost = (k) => `${k.ap} AP${k.mp ? ` · ${k.mp} MP` : ''}`;
+function scout() {
+  const u = scouting, L = R.loadoutsOf(u.kind), l = L.find((q) => q.id === u.loadout) || L[0];
+  document.body.classList.add('scouting'); const seen = new Map(); R.alive(S, theirs()).forEach((f) => { const k = f.name + (f.title || ''); seen.set(k, seen.get(k) || []); seen.get(k).push(f); });
+  $('#order').innerHTML = [...seen.values()].map((a) => `<button data-foe="${a[0].id}" aria-label="${a[0].name}"><img class="foe" src="${FACES[a[0].look]}" alt="">${a.length > 1 ? `<b>×${a.length}</b>` : ''}</button>`).join('');
+  view.activeId = eyed ? eyed.id : u.id; const m = new Map(); if (eyed) m.set(R.key(eyed.x, eyed.y), 0xe2281c); else m.set(R.key(u.x, u.y), 0xffffff); view.paint(m); view.cover(null);
+  const c = (q) => q.map((id) => R.SKILLS[id].name).join(', ');
+  if (match && match.chosen) { $('#prep').innerHTML = `<div class="kit"><b>You\u2019re set.</b> The match starts once ${match.them} has picked kits. You can close this and come back.</div>${invite('Your kit pick')}`; return; }
+  $('#prep').innerHTML = `<div class="squad">${heroes().map((h) => `<button data-h="${h.id}" class="${h === u && !eyed ? 'on' : ''}" aria-label="${h.name}"><img src="${FACES[h.look]}" alt=""></button>`).join('')}<button id="begin">${match ? 'Ready' : 'Fight!'}</button></div>` + (eyed
+    ? match ? `<div class="kit"><b>${eyed.name}.</b> ${BLURB[eyed.kind]} You\u2019ll see which kit ${match.them} picked when the match starts.</div>` : `<div class="kit"><b>${eyed.name}</b> ${eyed.hp} HP<br>${R.traits(eyed).join('. ')}.${eyed.skills.length ? ` <b>${c(eyed.skills)}.</b>` : ''}</div>`
+    : `<div class="kits">${L.map((q) => `<button data-kit="${q.id}" class="${q === l ? 'on' : ''}">${q.name}</button>`).join('')}</div><div class="kit"><b>${u.max} HP · ${u.apMax} AP${u.mpMax ? ` · ${u.mpMax} MP` : ''}${u.armour ? ` · armour ${u.armour}` : ''}${u.block ? ' · blocks' : ''}</b> ${R.WEAPONS[u.weapon].none ? '' : R.traits(u)[0] + '.'} ${l.tip}<br>${l.skills.map((id) => `<b>${R.SKILLS[id].name}</b> <i>${cost(R.SKILLS[id])}</i> ${R.SKILLS[id].tip}`).join('<br>')}<br>${u.stance ? `<b>${R.STANCES[u.stance].name}</b> <i>ends turn</i> ${R.STANCES[u.stance].tip}` : ''}</div>`);
+}
+$('#prep').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.net) return nudge(b);
+  if (b.id === 'begin' && match) { eyed = null; const m = match; m.ready(Object.fromEntries(heroes().map((h) => [h.kind, h.loadout]))).then(() => { if (match === m && m.at === 'kits') scout(); }); $('#prep').innerHTML = '<div class="kit">Sending\u2026</div>'; return; }
+  if (b.id === 'begin') { eyed = null; document.body.classList.remove('scouting'); $('#prep').innerHTML = ''; return advance(); }
+  if (b.dataset.h) { eyed = null; scouting = R.byId(S, +b.dataset.h); view.lookAt(scouting); }
+  if (b.dataset.kit) { R.equip(S, scouting, b.dataset.kit); view.swap(scouting); view.sync(); store.set({ kits: { ...(store.get().kits || {}), [scouting.kind]: b.dataset.kit } }); }
+  scout();
+};
+const spy = (u) => { eyed = u; view.lookAt(u); if (u.boss) card(u); scout(); };
+$('#order').onclick = (e) => { const p = match && !scoutingNow() && e.target.closest('[data-id]'); if (p && !busy) { const u = R.byId(S, +p.dataset.id); view.lookAt(u); if (mine()) tap(u.x, u.y); return; } const b = e.target.closest('[data-foe]'); if (b && scoutingNow()) spy(R.byId(S, +b.dataset.foe)); };
+const scoutingNow = () => document.body.classList.contains('scouting');
+// who you're up against
+function card(u) {
+  $('#sheet').innerHTML = `<div class="boss"><img src="${view.portraits([u.look], 640)[u.look]}" alt=""><h2>${u.name}</h2><h3>${u.title}</h3><div class="stats"><span><b>${u.hp}</b>HP</span><span><b>${u.apMax}</b>AP</span><span><b>${u.armour}</b>Armour</span></div>
+    <ul>${R.traits(u).filter((t) => !t.startsWith('Armour')).map((t) => `<li>${t}</li>`).join('')}${u.skills.map((id) => `<li><b>${R.SKILLS[id].name}.</b> ${R.SKILLS[id].tip}</li>`).join('')}</ul></div><button class="big" id="seen">Size up the map</button>`;
+  $('#sheet').hidden = false; $('#sheet').scrollTop = 0; $('#sheet').onclick = (e) => { if (e.target.id === 'seen') $('#sheet').hidden = true; };
+}
+const log = (t) => { $('#title').textContent = t; };
+
+async function act(events) {
+  const g = gen; busy = true; ui();
+  await view.play(events, sfx);
+  if (g !== gen) return false;
+  busy = false; return true;
+}
+async function advance() {
+  const g = gen; if (S.over) return finish();
+  const u = R.nextTurn(S), ev = S.ev; sel = null; mode = null;
+  if (ev.length) { view.paint(new Map()); view.cover(null); if (!(await act(ev))) return; }   // fires spreading, people burning
+  if (g !== gen) return; if (!u || S.over) return finish();
+  view.activeId = u.id; view.lookAt(u);
+  if (u.side !== side || auto) return computer(u);
+  ui();
+}
+async function computer(u) {
+  const g = gen; busy = true; ui();
+  await new Promise((r) => setTimeout(r, 260 / view.speed));
+  for (let i = 0; i < 20; i++) {
+    if (g !== gen) return;
+    const ev = R.aiStep(S, u); if (!ev.length) break;
+    if (!(await act(ev))) return;
+    busy = true;
+  }
+  if (g !== gen) return;
+  busy = false; advance();
+}
+// a move: { k: 'move' | 'engage' | 'skill' ..., u: who }. See act() in rules.js
+async function doit(op) {
+  const u = cur(); if (!u) return; op = { u: u.id, ...op };
+  if (match) { sel = null; mode = null; sure = false; match.send(op); return; }
+  const events = R.act(S, op); if (!events.length && op.k !== 'stance') return;
+  sel = null; mode = null;
+  if (!(await act(events))) return;
+  if (S.over) return finish();
+  if (u.hp <= 0 || op.k === 'stance') return advance();
+  view.lookAt(u); ui();
+}
+function finish() {
+  const g = gen; if (match) return result();
+  view.paint(new Map()); view.cover(null); $('#actions').innerHTML = '';
+  setTimeout(() => {
+    if (g !== gen) return;
+    const win = S.over === 'win';
+    if (win) store.set({ best: Math.max(store.get().best || 0, depth) });
+    $('#sheet').innerHTML = `<h1>${win ? 'Victory' : 'Wiped out'}</h1><p>${win ? `${S.band} beaten in ${S.round} rounds. Everyone gets back up, a bit tougher.${(depth + 1) % 3 === 0 ? ' Something big is waiting next.' : ''}` : `You made it to fight ${depth}.`}</p>
+      <button class="big" id="next">${win ? 'Next fight' : 'New squad'}</button>`;
+    $('#sheet').hidden = false;
+    $('#sheet').onclick = (e) => { if (e.target.id === 'next') { if (win) { depth++; arrange(); } else { S = null; setup(); } } };
+  }, 900);
+}
+
+// ---------- what's lit up, and the buttons ----------
+const mine = () => { const u = S && cur(); return u && u.hp > 0 && u.side === side && !auto && (!match || match.mine) ? u : null; };
+function lit(u) {
+  const m = new Map();
+  if (mode) { if (!sel) for (const t of R.skillTargets(S, u, mode)) m.set(R.key(t.x, t.y), 0xff8a00); }
+  else if (!(sel && sel.kind === 'trek')) {
+    if (!u.rooted) for (const n of R.paths(S, u).values()) if (n.from && !R.unitAt(S, n.x, n.y)) m.set(R.key(n.x, n.y), u.ap - R.moveCost(n) >= R.WEAPONS[u.weapon].ap ? 0x1f7ae0 : HATCH);
+    for (const v of R.alive(S, theirs())) if (R.canHit(S, u, v)) m.set(R.key(v.x, v.y), 0xe2281c);
+  }
+  if (sel) {
+    if (sel.kind === 'trek') { for (const p of sel.path) m.set(R.key(p.x, p.y), p.cost <= sel.stop.cost + 0.01 ? 0xffffff : HATCH); m.set(R.key(sel.x, sel.y), 0xff8a00); }
+    else if (sel.kind === 'move') for (const p of sel.path) m.set(R.key(p.x, p.y), 0xffffff);
+    else if (sel.kind === 'skill') for (const t of R.skillArea(S, u, mode, sel.x, sel.y)) m.set(R.key(t.x, t.y), 0xff5a10);
+    else m.set(R.key(sel.x, sel.y), 0xffffff);
+    if (sel.kind === 'foe') { const p = R.plan(S, u, R.unitAt(S, sel.x, sel.y)); if (p.node) m.set(R.key(p.node.x, p.node.y), 0xffffff); }
+  }
+  return m;
+}
+function ui() {
+  if (!S) return;
+  if (match && scoutingNow()) return;
+  let order = [];
+  for (let i = 0; i < S.order.length && order.length < 12; i++) { const u = R.byId(S, S.order[(Math.max(0, S.turn) + i) % S.order.length]); if (u.hp > 0) order.push(u); }
+  if (match) order = [...R.alive(S, side), ...R.alive(S, theirs())];
+  $('#order').innerHTML = order.map((u, i) => `<img data-id="${u.id}" class="${u.side === side ? 'hero' : 'foe'}${(match ? u.id === view.activeId : !i) ? ' now' : ''}${match && u.side === side && !u.ap && S.side === side ? ' done' : ''}" src="${FACES[u.look]}" alt="${u.name}">`).join('');
+  const u = match ? R.byId(S, view.activeId) || S.units[0] : R.current(S), human = mine() && !busy;
+  if (!u) return; if (match) title();
+  const w = R.WEAPONS[u.weapon];
+  $('#who').innerHTML = `<b>${u.name}</b> ${u.hp}/${u.max} hp · ${w.name}${w.ammo ? ` ${u.ammo}/${w.ammo}` : ''}${u.mpMax ? ` · ${u.mp}/${u.mpMax} MP` : ''}${u.burn ? ' · on fire!' : ''} <span class="pips${Math.max(u.ap, R.AP) > 8 ? ' many' : ''}">${'●'.repeat(u.ap)}${'○'.repeat(Math.max(0, u.apMax - u.ap))}</span>`;
+  view.paint(human ? lit(u) : new Map());
+  let info = '', btn = [];
+  view.cover(human ? (sel && sel.kind === 'move' ? sel : sel ? null : u) : null);
+  if (human) {
+    const v = sel && R.unitAt(S, sel.x, sel.y);
+    if (sel && sel.kind === 'foe') {
+      const base = R.plan(S, u, v);
+      for (const [aim, label] of [[undefined, 'Attack'], ['head', 'Head'], ['legs', 'Legs']]) {
+        const p = R.plan(S, u, v, aim), o = p.why ? null : R.odds(S, u, v, { aim }, p.node || u);
+        btn.push(`<button data-a="atk" data-aim="${aim || ''}" ${p.why ? 'disabled' : ''}>${label}<small>${p.why ? '—' : o.hit + '% · ' + p.cost + ' AP'}</small></button>`);
+      }
+      if (R.atGun(S, u)) { const can = R.canGun(S, u, v) && u.ap >= R.WEAPONS.ballista.ap; btn.push(`<button data-a="gun" ${can ? '' : 'disabled'}>Ballista<small>${can ? R.odds(S, R.gunner(u), v).hit + '% · 4 AP' : '—'}</small></button>`); }
+      const o = base.why ? null : R.odds(S, u, v, {}, base.node || u);
+      info = `<b>${v.name}</b> ${v.hp}/${v.max} hp${v.skills.length ? ' (' + v.skills.map((q) => R.SKILLS[q].name).join(', ') + ')' : ''}. ` + (base.why || `${o.lo}–${o.hi} damage${base.reload ? ' · reloads first' : ''}${base.node ? ' · walks into range' : ''}${o.why.length ? ' · ' + o.why.join(', ') : ''}`);
+    } else if (sel && sel.kind === 'friend') info = `<b>${v.name}</b> ${v.hp}/${v.max} hp · ${R.WEAPONS[v.weapon].name}`;
+    else if (sel && (sel.kind === 'move' || sel.kind === 'look')) {
+      const t = R.tileAt(S, sel.x, sel.y), up = R.stand(t) - R.stand(R.tileAt(S, u.x, u.y)), bits = [];
+      if (sel.kind === 'move') {
+        const shots = R.alive(S, theirs()).filter((f) => R.WEAPONS[f.weapon].shot), safe = shots.filter((f) => R.cover(S, f, sel)).length;
+        bits.push(`Move for ${sel.cost} AP`); if (up) bits.push(up > 0 ? `${up} level${up > 1 ? 's' : ''} up` : `${-up} down`); if (shots.length) bits.push(`cover from ${safe} of ${shots.length} shooters`);
+        btn.push(`<button data-a="move">Move<small>${sel.cost} AP</small></button>`);
+      }
+      info = bits.join(' · ') + (bits.length ? '. ' : '') + describe(t);
+      if (R.canBreak(S, u, sel.x, sel.y)) btn.push(`<button data-a="break">${w.shot ? 'Shoot' : 'Smash'} it<small>${w.ap} AP</small></button>`);
+      if (!btn.length && !match) btn.push('<button data-a="end">End turn</button>');
+    }
+    else if (sel && sel.kind === 'trek') { info = `<b>${sel.turns} turns away.</b> Go as far as you can along this path for ${R.moveCost(sel.stop)} AP? ${describe(R.tileAt(S, sel.x, sel.y))}`; btn.push(`<button data-a="trek">Head there<small>${R.moveCost(sel.stop)} AP now</small></button>`); }
+    else if (mode) { const k = R.SKILLS[mode]; info = `<b>${k.name}.</b> ${k.tip}${sel ? '' : ' Tap an orange tile.'}`; if (sel) btn.push(`<button data-a="cast">Do it<small>${cost(k)}</small></button>`); }
+    else if (u.unarmed) info = 'Your spear\u2019s on the ground. Walk over it to pick it up. You get +2 AP each turn until then.';
+    else if (match && S.round === 1) info = S.side === S.first ? `You\u2019re first.${S.bonus ? ` ${S.bonus} extra AP each this round to get into position.` : ''}` : `You\u2019re second, which is a small edge, so you get 2 less AP each this round.`;
+    else if (S.round === 1 && S.bonus) info = `Big map: everyone gets ${S.bonus} extra AP this round to get into position.`;
+    else if (R.atGun(S, u)) info = 'You\u2019re on the ballista. Tap an enemy to fire it.';
+    else if (!R.canAct(S, u)) info = 'In the water: you can\u2019t attack from here.';
+    if (!btn.length) {
+      const t = best(u);
+      if (!w.none) btn.push(`<button data-a="pick" ${t ? '' : 'disabled'}>Attack<small>${t ? w.name : u.ap < w.ap ? 'need ' + w.ap + ' AP' : 'no target'}</small></button>`);
+      for (const id of u.skills) { const k = R.SKILLS[id]; btn.push(`<button data-a="skill" data-s="${id}" ${R.skillTargets(S, u, id).length ? '' : 'disabled'}>${k.name}<small>${u.cds[id] > 0 ? 'in ' + u.cds[id] : cost(k)}</small></button>`); }
+      if (w.ammo) btn.push(`<button data-a="reload" ${u.ammo < w.ammo && u.ap >= 2 ? '' : 'disabled'}>Reload<small>2 AP</small></button>`);
+      if (u.burn) btn.push(`<button data-a="douse" ${u.ap >= 2 ? '' : 'disabled'}>Roll<small>fire out · 2 AP</small></button>`);
+      else if (u.stance) btn.push(`<button data-a="watch" ${R.stanceReady(S, u) ? '' : 'disabled'}>${R.STANCES[u.stance].name}<small>${u.stance === 'defend' ? 'reach ' + R.defendSteps(u) : 'ends turn'}</small></button>`);
+      btn.push(match ? `<button data-a="end" class="${sure ? 'on' : ''}">${sure ? 'Really end?' : 'End turn'}<small>${spare().length ? spare().length + ' with AP left' : 'whole squad'}</small></button>` : '<button data-a="end">End turn</button>');
+    } else btn.push('<button data-a="back">Back</button>');
+  }
+  if (match && !human && !S.over && !match.quit) {
+    if (match.mine || match.pumping) { if (S.side !== side || match.behind) btn.push('<button data-net="skip">Skip to now</button>'); }
+    else { info = `<b>${match.them}\u2019s turn.</b> You can close this and come back whenever. If they play now you\u2019ll see it happen.`; btn.push(invite('Your turn', true)); }
+  }
+  $('#info').innerHTML = info;
+  $('#actions').style.gridTemplateColumns = `repeat(${btn.length > 4 ? Math.ceil(btn.length / 2) : btn.length || 1}, 1fr)`; { const h = btn.join(''); if (h !== shownBtns || !$('#actions').firstChild) $('#actions').innerHTML = shownBtns = h; }   // leave unchanged buttons be: a finger may be on one
+}
+let shownBtns = '';
+// who the Attack button goes for: someone already in reach before anyone needing a walk, weakest first
+function best(u) {
+  return R.alive(S, theirs()).map((v) => ({ v, p: R.plan(S, u, v) })).filter((o) => !o.p.why).sort((a, b) => !!a.p.node - !!b.p.node || a.v.hp - b.v.hp)[0]?.v;
+}
+function describe(t) {
+  const o = R.obj(t), out = [];
+  if (t.fire) out.push(`<b>On fire</b> for ${t.fire} more round${t.fire > 1 ? 's' : ''}.`);
+  if (o) out.push(`<b>${o.name}.</b> ${o.stand ? '' : 'Can\u2019t be climbed. '}${o.tip}${o.hp ? ` ${t.hp ?? o.hp}/${o.hp} hp.` : ''}`);
+  if (t.smoke) out.push('<b>Smoke.</b> Can\u2019t be shot into, out of or through.');
+  if (t.g) out.push('<b>Long grass.</b> Half cover, and it burns.');
+  return out.join(' ');
+}
+function tap(x, y) {
+  if (match && scoutingNow() && match.chosen) return;
+  if (scoutingNow()) { const q = R.unitAt(S, x, y); if (q && q.side !== side) return spy(q); if (q) { eyed = null; scouting = q.pet ? R.byId(S, q.owner) : q; return scout(); } const d = describe(R.tileAt(S, x, y)); if (d) $('#prep .kit').innerHTML = d; return; }
+  const u = mine(); if (!u || busy) return;
+  const v = R.unitAt(S, x, y);
+  if (mode) {
+    if (R.SKILLS[mode].on === 'self' || R.skillTargets(S, u, mode).some((t) => t.x === x && t.y === y)) { if (sel && sel.x === x && sel.y === y) return doit({ k: 'skill', id: mode, x, y }); if (R.SKILLS[mode].on === 'self') return; sel = { kind: 'skill', x, y }; return ui(); }
+    mode = null;
+  }
+  if (v && v.side !== u.side) { if (sel && sel.kind === 'foe' && sel.x === x && sel.y === y) return doit({ k: 'engage', v: v.id }); sel = { kind: 'foe', x, y }; }
+  else if (v && match) { sel = null; pickUnit(v); }
+  else if (v) sel = v === u ? null : { kind: 'friend', x, y };
+  else {
+    const n = !u.rooted && R.paths(S, u).get(R.key(x, y));
+    if (n && n.from) { if (sel && sel.kind === 'move' && sel.x === x && sel.y === y) return doit({ k: 'move', x, y }); sel = { kind: 'move', x, y, cost: R.moveCost(n), path: R.routeTo(n) }; }
+    else if (sel && sel.kind === 'trek' && sel.x === x && sel.y === y) return doit({ k: 'move', x: sel.stop.x, y: sel.stop.y });
+    else { const far = R.trek(S, u, x, y); if (far && far.stop && !R.canBreak(S, u, x, y)) sel = { kind: 'trek', x, y, ...far }; else sel = describe(R.tileAt(S, x, y)) ? { kind: 'look', x, y } : null; }
+  }
+  ui();
+}
+$('#actions').onclick = (e) => {
+  const b = e.target.closest('button'), u = mine(); if (b && b.dataset.net) return b.dataset.net === 'skip' ? match.skip() : nudge(b);
+  if (!b || !u || busy) return; if (b.dataset.a !== 'end') sure = false;
+  const a = b.dataset.a;
+  if (a === 'atk') doit({ k: 'engage', v: R.unitAt(S, sel.x, sel.y).id, ...(b.dataset.aim ? { aim: b.dataset.aim } : {}) });
+  else if (a === 'pick') { const v = best(u); if (v) { mode = null; sel = { kind: 'foe', x: v.x, y: v.y }; view.lookAt(v); ui(); } }
+  else if (a === 'break') doit({ k: 'break', x: sel.x, y: sel.y });
+  else if (a === 'gun') doit({ k: 'gun', v: R.unitAt(S, sel.x, sel.y).id });
+  else if (a === 'douse') doit({ k: 'douse' });
+  else if (a === 'trek') doit({ k: 'move', x: sel.stop.x, y: sel.stop.y });
+  else if (a === 'move') doit({ k: 'move', x: sel.x, y: sel.y });
+  else if (a === 'cast') doit({ k: 'skill', id: mode, x: sel.x, y: sel.y });
+  else if (a === 'skill') { mode = b.dataset.s; sel = R.SKILLS[mode].on === 'self' ? { kind: 'skill', x: u.x, y: u.y } : null; ui(); }
+  else if (a === 'reload') doit({ k: 'reload' });
+  else if (a === 'watch') doit({ k: 'stance' });
+  else if (a === 'end') { if (!match) advance(); else if (spare().length && !sure) { sure = true; ui(); } else doit({ k: 'end' }); }
+  else if (a === 'back') { sel = null; mode = null; ui(); }
+};
+$('#auto').onclick = () => { auto = !auto; $('#auto').classList.toggle('on', auto); const u = S && R.current(S); if (!match && auto && u && u.side === 'hero' && !busy && !scoutingNow()) computer(u); };
+$('#fast').onclick = () => { view.speed = view.speed === 1 ? 2.5 : 1; $('#fast').classList.toggle('on', view.speed > 1); };
+$('#mute').onclick = () => { setMuted(!muted); $('#mute').textContent = muted ? '🔇' : '🔊'; };
+$('#turnL').onclick = () => { view.yaw -= Math.PI / 4; };
+$('#turnR').onclick = () => { view.yaw += Math.PI / 4; };
+// normal, close up, whole map, and round again
+$('#wide').onclick = () => { const mid = Math.min(view.home, 17), at = view.dist; view.dist = at > 20 ? mid : at > 10 ? 7 : 24; const u = S && cur(); if (view.dist < 20 && u) view.lookAt(sel || (scoutingNow() ? eyed || scouting : u)); };
+$('#menu').onclick = () => { if (match) return lobby(); S = null; setup(); };
+
+// ---------- playing a mate online ----------
+const DB = typeof __DB__ === 'string' ? __DB__ : '', SITE = typeof __SITE__ === 'string' ? __SITE__ : '';
+const db = () => DB || store.get().db || '', saved = () => store.get().matches || {}, keep = (code, v) => { const m = saved(); if (v) m[code] = { ...m[code], ...v }; else delete m[code]; store.set({ matches: m }); };
+const link = (code) => `${/^https?:$/.test(location.protocol) && !/claude/.test(location.hostname) ? location.origin + location.pathname : SITE}#m=${code}${DB ? '' : '&db=' + encodeURIComponent(db())}`;
+const invite = (why, small) => `<button data-net="${why}" class="${small ? '' : 'big blue'}">Tell ${match.at === 'wait' ? 'a mate' : match.them}${small ? '<small>send a link</small>' : ''}</button>`;
+async function nudge(b) {
+  const t = match.at === 'wait' ? 'Fancy a Skirmish? Match code ' + match.code : `Skirmish: ${b.dataset.net === 'Your turn' ? 'your turn' : 'pick your kits'} (match ${match.code})`, url = link(match.code);
+  try { if (navigator.share) await navigator.share({ text: t, url }); else { await navigator.clipboard.writeText(t + ' ' + url); b.textContent = 'Link copied'; } } catch (e) { if (e.name !== 'AbortError') b.textContent = 'Code: ' + match.code; }
+}
+function leave() { if (match) { match.close(); match = null; } side = 'hero'; active = null; sure = false; view.me = 'hero'; document.body.classList.remove('online'); document.title = 'Skirmish'; if (/m=/.test(location.hash)) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* fine */ } }
+const spare = () => R.alive(S, side).filter((u) => u.ap > 1);
+function pickUnit(u) { active = u.id; view.activeId = u.id; view.lookAt(u); mode = null; sel = null; }
+function title() {
+  const go = S && !S.over && !match.quit && S.side === side && match.at === 'play';
+  log(`${match.them}${match.near() ? ' \u25CF here' : ''}${match.note ? ' \u00B7 ' + match.note : match.at === 'kits' ? ' \u00B7 pick kits' : match.at === 'play' ? ` \u00B7 round ${S.round} \u00B7 ${go ? 'your turn' : 'their turn'}` : ''}`);
+  document.title = (go ? '\u25CF Your turn \u00B7 ' : '') + 'Skirmish';
+}
+// your matches, start one, join one
+function lobby(msg = '') {
+  gen++; leave(); S = S || R.newFight(Date.now() >>> 0, FOURSOME, 1); document.body.classList.remove('scouting'); $('#prep').innerHTML = ''; $('#hud').hidden = true; busy = false;
+  const g = gen, L = Object.entries(saved()).sort((a, b) => b[1].at - a[1].at), known = {}; let drop = null;
+  const draw = () => {
+    const held = { name: $('#name')?.value, code: $('#code')?.value };
+    $('#sheet').innerHTML = `<h1>Online</h1>${msg ? `<p class="warn">${msg}</p>` : ''}${db() ? '' : '<p>First time here: paste the database address.<input id="db" placeholder="https://\u2026firebasedatabase.app" autocapitalize="off" autocomplete="off" spellcheck="false"><button id="setdb">Save</button></p>'}
+      <label class="row">Your name <input id="name" maxlength="14" value="" autocomplete="off"></label>
+      ${L.length ? `<div class="list">${L.map(([c, m]) => `<div class="row"><button data-open="${c}" class="${known[c] === 'Your turn' || known[c] === 'Pick your kits' ? 'on' : ''}"><b>${m.name || 'No one yet'}</b><small>${c} \u00B7 ${known[c] || '\u2026'}</small></button><button data-drop="${c}">${drop === c ? (/Finished|gone|No one/.test(known[c] || '') ? 'Remove?' : 'Give up?') : '\u2715'}</button></div>`).join('')}</div>` : ''}
+      <button class="big" id="new">New match</button>
+      <div class="row"><input id="code" placeholder="Match code" maxlength="7" autocapitalize="characters" autocomplete="off"><button id="join">Join</button></div><button id="solo">Back</button>`;
+    $('#name').value = held.name ?? store.get().name ?? ''; $('#code').value = held.code || '';
+  };
+  draw(); $('#sheet').hidden = false; $('#sheet').scrollTop = 0;
+  if (db()) L.forEach(async ([c, m]) => {
+    let t = 'can\u2019t reach it'; try { const w = await peek(db(), c, 'turn'); t = { join: 'No one\u2019s joined yet', kits: (await peek(db(), c, 'kits/' + m.side)) ? 'Waiting for their kits' : 'Pick your kits', over: 'Finished', [m.side]: 'Your turn', [other(m.side)]: 'Their turn' }[w] || 'gone'; if (!m.name && t !== 'gone' && w !== 'join') { const p = readPlayer(await peek(db(), c, 'p/' + other(m.side))); if (p) { m.name = p.name; keep(c, { name: p.name }); } } } catch (e) { /* says so */ }
+    known[c] = t; if (g === gen && $('#new') && !/INPUT/.test(document.activeElement?.tagName)) draw(); else if (g === gen) document.querySelector(`[data-open="${c}"] small`)?.replaceChildren(`${c} \u00B7 ${t}`);
+  });
+  $('#sheet').onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return; const name = $('#name').value.replace(/[<>&"'\\]/g, '').trim();
+    if (name) store.set({ name });
+    if (b.id === 'solo') { S = null; return setup(); }
+    if (b.id === 'setdb') { const a = cleanDb($('#db').value); if (!a) { msg = 'That isn\u2019t a Firebase database address. It starts with https:// and ends in firebaseio.com or firebasedatabase.app.'; return draw(); } store.set({ db: a }); return lobby(); }
+    if (b.dataset.drop) { const c = b.dataset.drop; if (drop !== c) { drop = c; return draw(); } if (!/Finished|gone/.test(known[c] || '')) fetch(`${db()}/rooms/${c}.json`, { method: 'PATCH', body: JSON.stringify({ quit: saved()[c].side, turn: 'over' }) }).catch(() => {}); keep(c, null); return lobby(); }
+    if (!db()) { msg = 'It needs the database address first.'; return draw(); }
+    if (b.dataset.open) return open(b.dataset.open);
+    if (b.id === 'new' || b.id === 'join') {
+      if (!name) { msg = 'Put your name in first, so they know who it is.'; return draw(); }
+      if (b.id === 'new') return setup({}); const c = cleanCode($('#code').value); if (!c) { msg = 'Codes are six letters and numbers.'; return draw(); } b.disabled = true; visit(c);
+    }
+  };
+}
+// following a link or typing a code
+async function visit(code) {
+  if (saved()[code]) return open(code); let p; const g = gen;
+  try { p = await peek(db(), code, 'p'); } catch (e) { return lobby('Couldn\u2019t reach the database. Check your connection and try again.'); }
+  if (g !== gen) return; const A = readPlayer(p?.hero), B = readPlayer(p?.foe); if (!A) return lobby(`There\u2019s no match called ${code}.`);
+  if (!B) { if (store.get().name) return setup({ code, foe: A }); return ask(code, A); }
+  $('#sheet').innerHTML = `<h1>Who are you?</h1><p>This match already has two players. If you\u2019re one of them, carry on from here.</p><button class="big" data-as="hero">${A.name}</button><button class="big" data-as="foe">${B.name}</button><button id="no">Neither</button>`; $('#sheet').hidden = false;
+  $('#sheet').onclick = (e) => { const as = e.target.dataset.as; if (as) { keep(code, { side: as, at: Date.now(), name: (as === 'hero' ? B : A).name }); open(code); } else if (e.target.id === 'no') lobby(); };
+}
+function ask(code, A) {
+  $('#sheet').innerHTML = `<h1>${A.name}</h1><p>wants a fight. What should they call you?</p><div class="row"><input id="name" maxlength="14" autocomplete="off"><button id="ok">Go</button></div>`; $('#sheet').hidden = false;
+  $('#sheet').onclick = (e) => { if (e.target.id !== 'ok') return; const n = $('#name').value.replace(/[<>&"'\\]/g, '').trim(); if (n) { store.set({ name: n }); setup({ code, foe: A }); } };
+}
+// squad and line-up are done: make the room, or take the other place in it
+async function enter(goal, b) {
+  b.disabled = true; b.textContent = 'Sending\u2026'; const g = gen, me = writePlayer(store.get().name || 'Someone', party, form), code = goal.code || newCode(); let r = null;
+  const c = goal.code ? { 'p/foe': me, map: R.pack(R.newMatch(crypto.getRandomValues(new Uint32Array(1))[0] >>> 1, goal.foe, { squad: party, form })), turn: 'kits' } : { made: NOW, 'p/hero': me, turn: 'join' };
+  try { r = await fetch(`${db()}/rooms/${code}.json`, { method: 'PATCH', body: JSON.stringify(c) }); } catch (e) { /* below */ }
+  if (g !== gen) return; if (r && r.ok) { keep(code, { side: goal.code ? 'foe' : 'hero', at: Date.now(), name: goal.foe?.name || '' }); if (goal.from) fetch(`${db()}/rooms/${goal.from}.json`, { method: 'PATCH', body: JSON.stringify({ next: code }) }).catch(() => {}); return open(code); }
+  if (r && goal.code) return visit(code); lobby(r ? 'The database turned that down. Its rules may not be set up.' : 'Couldn\u2019t reach the database. Check your connection and try again.');
+}
+function open(code) {
+  const m = saved()[code]; gen++; leave(); side = m.side; auto = false; eyed = null; sel = null; mode = null; busy = false; $('#auto').classList.remove('on'); document.body.classList.add('online'); document.body.classList.remove('scouting'); $('#prep').innerHTML = '';
+  try { history.replaceState(null, '', '#m=' + code + (location.hash.includes('hq') ? '&hq' : '')); } catch (e) { /* fine */ }
+  $('#sheet').innerHTML = '<h1>Skirmish</h1><p>Opening the match\u2026</p><button id="stop">Back</button>'; $('#sheet').hidden = false; $('#sheet').onclick = (e) => { if (e.target.id === 'stop') lobby(); };
+  let seated = false; const here = match = new Match(db(), code, side, m.seen ?? 0, {
+    seen: (n) => keep(code, { seen: n }), state: () => { if (match === here && !$('#hud').hidden) title(); },
+    phase: (name, board) => {
+      if (match !== here) return; if (name === 'gone') return lobby(`Match ${code} isn\u2019t there any more.`);
+      if (name === 'wait') {
+        $('#sheet').innerHTML = `<h1>${code}</h1><p>Send this to whoever you want to play. It starts when they\u2019ve picked a squad, and you don\u2019t have to wait here.</p>${invite('join')}<button id="stop">Back</button>`; $('#sheet').hidden = false;
+        $('#sheet').onclick = (e) => { const b = e.target.closest('button'); if (b?.id === 'stop') lobby(); else if (b) nudge(b); }; return;
+      }
+      keep(code, { name: match.them }); gen++; S = board; busy = false; sel = null; mode = null; if (seated) { view.me = side; } else { view.seat(side); seated = true; } const d = view.dist, first = $('#hud').hidden; view.load(S); if (!first) view.dist = d; $('#sheet').hidden = true; $('#hud').hidden = false;
+      if (name === 'kits') { const kept = store.get().kits || {}; for (const u of heroes()) if (kept[u.kind] && R.LOADOUTS[u.kind]) { R.equip(S, u, kept[u.kind]); view.swap(u); } view.sync(); eyed = null; scouting = heroes()[0]; title(); scout(); }
+      else { document.body.classList.remove('scouting'); $('#prep').innerHTML = ''; active = null; view.activeId = null; ui(); }
+    },
+    play: (ev, op, foreign) => {
+      if (op.u != null) view.activeId = op.u; if (foreign && op.k === 'skill' && (op.id === 'trap' || op.id === 'snare')) ev = [{ t: 'say', id: op.u, text: 'Hm hm\u2026' }];   // that's all they get to see
+      if (op.k === 'end') { view.paint(new Map()); view.cover(null); } return act(ev);
+    },
+    idle: () => {
+      if (match !== here) return; busy = false; if (S.over || match.quit) return result();
+      if (match.mine) { const u = cur(); if (!u || u.hp <= 0 || u.side !== side || u.ap <= 0) { const n = R.alive(S, side).sort((a, b) => (b.ap > 0) - (a.ap > 0) || b.init - a.init)[0]; if (n) pickUnit(n); } else { view.activeId = u.id; view.lookAt(u); } } else { sel = null; mode = null; }
+      ui();
+    },
+  });
+}
+function result() {
+  if ($('#rematch')) return; const g = gen, won = match.quit ? match.quit !== side : (S.over === 'win') === (side === 'hero'), foe = match.them; view.paint(new Map()); view.cover(null); $('#actions').innerHTML = ''; $('#info').innerHTML = ''; title();
+  setTimeout(() => {
+    if (g !== gen || !match) return; const from = match.code;
+    $('#sheet').innerHTML = `<h1>${won ? 'Victory' : 'Beaten'}</h1><p>${match.quit ? (won ? `${foe} gave up.` : 'You gave up.') : won ? `${foe}\u2019s squad is down in ${S.round} rounds.` : `${foe} got you in ${S.round} rounds.`}</p><button class="big" id="rematch">Rematch</button><button id="stop">Your matches</button>`; $('#sheet').hidden = false;
+    $('#sheet').onclick = (e) => { if (e.target.id === 'stop') lobby(); else if (e.target.id === 'rematch') { const next = cleanCode(match.room.data?.next); if (next) visit(next); else setup({ from }); } };
+  }, 900);
+}
+// #m=CODE opens a match
+function arrive() { const q = new URLSearchParams(location.hash.slice(1)), code = cleanCode(q.get('m')), a = cleanDb(q.get('db')); if (!code) return false; if (a && !DB) store.set({ db: a }); if (!db()) { lobby('That link is missing the database address.'); return true; } S = S || R.newFight(1, FOURSOME, 1); view.load(S); $('#hud').hidden = true; $('#sheet').hidden = false; visit(code); return true; }
+window.addEventListener('hashchange', arrive);
+
+// one finger: tap, or slide the view; two: zoom and turn. A mouse turns with the right button.
+const fingers = new Map(); let moved = 0, pinch = null;
+const cv = view.renderer.domElement, near = (d) => Math.max(4, Math.min(24, d));
+cv.addEventListener('contextmenu', (e) => e.preventDefault());
+cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, turn: e.button === 2 }); if (fingers.size === 1) moved = 0; else { moved = 99; pinch = null; } });
+cv.addEventListener('pointermove', (e) => {
+  const p = fingers.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+  if (fingers.size === 2) { const [a, b] = [...fingers.values()], d = Math.hypot(a.x - b.x, a.y - b.y), an = Math.atan2(b.y - a.y, b.x - a.x); if (pinch) { view.dist = near(view.dist * pinch.d / d); let q = an - pinch.an; if (q > Math.PI) q -= 2 * Math.PI; if (q < -Math.PI) q += 2 * Math.PI; view.yaw += q; } pinch = { d, an }; }
+  else if (moved > 8) { if (p.turn) { view.yaw -= dx * 0.008; view.pitch = Math.max(0.4, Math.min(1.45, view.pitch + dy * 0.006)); } else view.pan(dx, dy); }
+});
+const up = (e) => { if (!fingers.delete(e.pointerId)) return; if (e.type === 'pointerup' && moved <= 8 && !fingers.size && S && $('#sheet').hidden) { const u = mine(), aim = u && mode && !scoutingNow() ? R.skillTargets(S, u, mode) : null, t = view.pick(e.clientX, e.clientY, scoutingNow() ? null : u, aim && ((x, y) => aim.some((q) => q.x === x && q.y === y))); if (t) tap(t.x, t.y); } };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('wheel', (e) => { view.dist = near(view.dist + e.deltaY * 0.01); e.preventDefault(); }, { passive: false });
+window.FACES_ = () => Object.fromEntries(R.LOOKS.map((k) => [k, FACES[k]])); window.GAME = { R, get sel() { return sel; }, view, set depth(d) { depth = d; }, next: advance, get S() { return S; }, get match() { return match; }, get active() { return active; }, tap, fixed(sd, size, quiet) { $('#sheet').hidden = true; document.body.classList.remove('scouting'); $('#prep').innerHTML = ''; gen++; S = R.newFight(sd, party, 1, form, size); view.load(S); busy = false; sel = null; if (!quiet) advance(); return S; } };   // for the tests
+if (!arrive()) setup();
