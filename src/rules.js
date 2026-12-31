@@ -94,7 +94,7 @@ export const SKILLS = {
   grenade: { name: 'Grenade', ap: 3, cd: 3, range: 5, on: 'tile', tip: 'Blast a 3×3 area. Friends included.' },
   fireball: { name: 'Fireball', ap: 4, cd: 0, mp: 3, range: 6, on: 'tile', tip: 'Burn a 3×3 area. Friends included.' },
   dash: { name: 'Vault', ap: 1, cd: 2, range: 4, on: 'empty', tip: 'Leap to any open tile nearby, ignoring height and cover.' },
-  mend: { name: 'Mend', ap: 3, cd: 0, mp: 2, range: 4, on: 'friend', tip: 'Heal a friend for 8\u201313. You can\u2019t heal yourself.' },
+  mend: { name: 'Mend', ap: 3, cd: 0, mp: 2, range: 4, on: 'friend', tip: 'Heal a friend for 8\u201313. It doesn\u2019t work on you.' },
 };
 
 // what replaces Watch: each ends the turn and lasts until your next one
@@ -170,7 +170,7 @@ export const LOADOUTS = {
     { id: 'earth', name: 'Earth', weapon: 'staff', hp: 2, skills: ['raise', 'lower', 'boulder'], tip: 'Reshapes the map.', pas: { name: 'Sure footing', tip: 'Climbing costs you nothing extra.' } },
   ],
   cleric: [
-    { id: 'mace', name: 'Mace and shield', weapon: 'club', block: true, skills: ['mend'], tip: 'Takes hits so others don\u2019t have to.', pas: { name: 'Shared shield', tip: 'Blocking a hit heals the nearest friend for 2.' } },
+    { id: 'mace', name: 'Mace and shield', weapon: 'club', block: true, fl: ['leech'], skills: ['mend'], tip: 'Every hit you land heals you for 3, so get in there.', pas: { name: 'Shared shield', tip: 'Blocking a hit heals the nearest friend for 2.' } },
     { id: 'life', name: 'Lifebringer', weapon: 'club', mp: 1, dm: -2, skills: ['mend', 'massheal', 'revive'], tip: 'Heals everyone, and can undo one death.', pas: { name: 'Not today', tip: 'Once a match, a friend within 3 tiles survives a killing blow on 1 HP.' } },
     { id: 'zealot', name: 'Zealot', weapon: 'club', hp: 2, dm: 2, skills: ['mend', 'bless'], tip: 'Winds friends up.', pas: { name: 'Vengeance', tip: '+1 damage for each fallen friend.' } },
     { id: 'exorcist', name: 'Exorcist', weapon: 'club', skills: ['mend', 'smite'], tip: 'Bad news for the dead, and for anyone hiding behind a shield.', pas: { name: 'Steady hearts', tip: 'Friends beside you can\u2019t be taunted or silenced.' } },
@@ -400,7 +400,7 @@ export function newDuel(seed, A, B, { flat = false, size = null } = {}) {
   B.forEach((q, i) => { const c = CLASSES[q.kind], [fx, fy] = form[q.kind]; s.units.push(unit(100 + i, 'foe', q.kind, c, { x: x0 + fx, y: FORM - 1 - fy }, c.hp)); });
   s.order = s.units.slice().sort((p, z) => z.init + s.r() * 4 - (p.init + s.r() * 4)).map((u) => u.id); [...A, ...B].forEach((q, i) => equip(s, s.units.filter((u) => !u.pet)[i], q.id)); return s;
 }
-const FLAGS = { backstab: false, venom: false };
+const FLAGS = { backstab: false, venom: false, leech: false };
 // what the passives need to remember
 const NOTES = { poke: false, combo: 0, comboOn: 0, yank: 0, free: false, sore: 0, mark: 0, saved: false };
 const CLEAR = { ...FLAGS, watching: false, retal: false, slip: false, quick: false, dug: false, guardian: false };
@@ -713,6 +713,7 @@ function strike(s, u, v, ev, opt = {}) {
   if (v.block && v.guard && !o.why.includes('flanked')) { v.guard = false; n = Math.ceil(n / 2); ev.push({ t: 'say', id: v.id, text: 'Blocked' }); if (is(v, 'cleric:mace')) { const m = alive(s, v.side).filter((q) => q !== v && q.hp < q.max).sort((a, b) => reach(a, v) - reach(b, v))[0]; if (m) heal(s, m, 2, ev); } }
   hurt(s, v, n, ev, { crit });
   if (v.hp <= 0 && v.side !== u.side && u.hp > 0) { if (is(u, 'reaver:axe') && !opt.back) { u.ap += 2; ev.push({ t: 'say', id: u.id, text: 'Next!' }); } if (is(u, 'gunslinger:sawnoff') && w.ammo) u.ammo = Math.min(w.ammo, u.ammo + 1); }
+  if (u.leech && v.side !== u.side) heal(s, u, 3, ev);
   if (v.hp > 0 && is(u, 'marksman:spotter') && v.side !== u.side) { v.mark = u.id; ev.push({ t: 'say', id: v.id, text: 'Called out' }); }
   if (v.hp > 0 && u.venom) { v.poison = 2; ev.push({ t: 'say', id: v.id, text: 'Poisoned' }); }
   if (w.fire) { if (v.hp > 0) light(s, v, ev); ignite(s, v.x, v.y, ev); }

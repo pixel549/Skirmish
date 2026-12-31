@@ -61,3 +61,4 @@ Turn-based tactics, random maps and foes. Separate from Grindstone and shares no
 - `heal()` is the only way to heal (poison halves it). `reloadCost(u)`, not a bare 2. `view.spy()` shows a Trapper the enemy traps nearby.
 - RULES is 3: unfinished v1.1 matches can't be carried on.
 - Balance: `node test/duel.mjs 1800 seed=100000` (one fighter at a time) and `node test/versus.mjs 2500 kits` (the online order). The computer plays both sides, so treat anything within 5% of 50 as fine and don't read much into trap kits.
+- v1.2.1: Mace and shield heals the Cleric 3 on every hit they land (`leech`), the one way a Cleric can heal themselves. It's set when the kit is handed out, so matches already going aren't affected and RULES stays 3.
