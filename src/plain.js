@@ -5,7 +5,12 @@ import { NOW, findCode, newCode, peek } from './net.js';
 const $ = (q) => document.querySelector(q), DB = __DB__, KEY = 'skirmish.plain', saved = () => JSON.parse(localStorage[KEY] || '{}');
 const keep = (c, v) => { const m = saved(); m[c] = { ...m[c], ...v }; localStorage[KEY] = JSON.stringify(m); };
 let m = null, S = null, notes = [], kits = {};
-const put = (t) => { $('#say').textContent = t; }, note = (t) => { notes.push(t); notes = notes.slice(-30); $('#log').textContent = notes.join('\n'); };
+// A series: one code, played over and over. Each finished match points at its rematch through the room's `next` (the same
+// field the 3D game's Rematch button uses), and both pages follow it. The score is kept against the first code.
+let moving = false;
+const root = (c) => saved()[c]?.root || c;
+const series = () => { const games = saved()[root(m.code)]?.games || {}, r = Object.values(games); return `Series ${root(m.code)}, game ${saved()[m.code]?.game || 1}. Won ${r.filter((q) => q === 'W').length}, lost ${r.filter((q) => q === 'L').length}.`; };
+const put = (t) => { $('#say').textContent = m ? `${series()}\n${t}` : t; }, note = (t) => { notes.push(t); notes = notes.slice(-30); $('#log').textContent = notes.join('\n'); };
 const nm = (u) => `${u.id}:${u.kind}`;
 // squad as typed: "vanguard:shield, ranger, ..." (kit optional)
 function squad() {
@@ -18,7 +23,28 @@ async function start() { const s = squad(), code = newCode(); await send(code, {
 async function join() {
   const code = findCode($('#code').value); if (!code) throw new Error('Codes are six letters and numbers.'); if (saved()[code]) return open(code);
   const p = await peek(DB, code, 'p'), A = readPlayer(p?.hero); if (!A) throw new Error('No match with that code.'); if (p.foe) throw new Error('That match is full.'); if (A.v !== RULES) throw new Error('That match is from a different version.');
-  const s = squad(), form = R.defaultForm(s); await send(code, { 'p/foe': writePlayer($('#name').value, s, form), map: R.pack(R.newMatch(crypto.getRandomValues(new Uint32Array(1))[0] >>> 1, A, { squad: s, form })), turn: 'kits' }); keep(code, { side: 'foe', kits }); open(code);
+  await seat(code, A, squad()); open(code);
+}
+// take the second place in a room
+async function seat(code, A, s) {
+  const form = R.defaultForm(s); await send(code, { 'p/foe': writePlayer($('#name').value, s, form), map: R.pack(R.newMatch(crypto.getRandomValues(new Uint32Array(1))[0] >>> 1, A, { squad: s, form })), turn: 'kits' }); keep(code, { side: 'foe', kits });
+}
+// a match is over: go on to the rematch, making it first if we're the host and no one has yet
+async function onward() {
+  const code = m.code, { side, kits: mine, game = 1 } = saved()[code], s = Object.keys(mine), here = m; if (moving) return;
+  let next = findCode(here.room.data?.next || ''); if (!next && (side !== 'hero' || !$('#again').checked)) return;
+  moving = true;
+  try {
+    if (!next) {
+      next = saved()[code].made || newCode();
+      if (!saved()[code].made) { await send(next, { made: NOW, 'p/hero': writePlayer($('#name').value, s, R.defaultForm(s)), turn: 'join' }); keep(next, { side: 'hero', kits: mine }); keep(code, { made: next }); }
+      try { await send(code, { next }); } catch (e) { next = findCode(await peek(DB, code, 'next') || ''); if (!next) throw e; }   // someone else named the rematch first
+    }
+    if (!saved()[next]) { const p = await peek(DB, next, 'p'), A = readPlayer(p?.hero); if (!A || p.foe || A.v !== RULES) throw new Error('Can\u2019t join the rematch.'); kits = mine; await seat(next, A, s); }
+    keep(next, { root: root(code), game: game + 1 });
+    if (m === here) { note(`=== game ${game + 1}, room ${next} ===`); S = null; open(next); }
+  } catch (e) { note(e.message + ' Trying again shortly.'); setTimeout(() => { if (m === here) show(); }, 10000); }
+  moving = false;
 }
 function open(code) {
   if (m) m.close(); const { side, kits: mine, seen } = saved()[code]; location.hash = 'm=' + code; let before = null; $('#code').value = code;
@@ -34,7 +60,11 @@ const changes = (b) => S.units.map((u) => { const q = b.get(u.id); if (!q) retur
 const CH = { crate: 'C', rock: 'B', wall: 'W', tower: 'T', barrel: 'X', tree: 't', pillar: 'P', stump: 's', rubble: 'r', water: '~', pit: 'O', spikes: '^', ice: 'i', iceblock: 'I' };
 const line = (u) => `${nm(u)} ${u.name} ${u.hp}/${u.max ?? u.hpMax ?? '?'}hp at ${u.x},${u.y} ${R.WEAPONS[u.weapon].name}${u.side === m.side ? ` AP ${u.ap}` : ''}${u.ammo != null && R.WEAPONS[u.weapon].ammo ? ` ammo ${u.ammo}` : ''}${R.statuses(S, u).map((q) => ' [' + q.name + ']').join('')}`;
 function show() {
-  if (S.over || m.quit) return put(m.quit ? (m.quit === m.side ? 'I gave up.' : `${m.them} gave up. WON`) : (S.over === 'win') === (m.side === 'hero') ? 'MATCH OVER: WON' : 'MATCH OVER: LOST');
+  if (S.over || m.quit) {
+    const won = m.quit ? m.quit !== m.side : (S.over === 'win') === (m.side === 'hero'), r = root(m.code), games = saved()[r]?.games || {};
+    if (!games[m.code]) { keep(r, { games: { ...games, [m.code]: won ? 'W' : 'L' } }); note(`MATCH OVER: ${won ? 'WON' : 'LOST'}`); }
+    put(m.quit ? (won ? `${m.them} gave up. WON` : 'I gave up.') : `MATCH OVER: ${won ? 'WON' : 'LOST'}`); return void onward();
+  }
   const mine = R.alive(S, m.side), foes = R.alive(S, other(m.side)), out = [`Round ${S.round}. ${m.mine ? 'MY TURN' : m.them + ' to play'}${m.near() ? ' (they are here)' : ''}. Map ${S.W}x${S.D}. Us:`, ...mine.map(line), 'Them:', ...foes.map(line)];
   if (m.mine) for (const u of mine.filter((q) => R.isUp(S, q))) {
     out.push(`-- ${nm(u)}`); for (const v of foes) { const p = R.plan(S, u, v); if (!p.why) { const o = R.odds(S, u, v, {}, p.node || u); out.push(`  a ${v.id}: ${o.hit ?? o.p}% ${o.lo}-${o.hi}${p.node ? ` from ${p.node.x},${p.node.y}` : ''} (${o.why.join(', ')})`); } }

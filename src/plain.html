@@ -1,8 +1,8 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Skirmish in plain text</title>
 <style>body{font:15px/1.4 sans-serif;background:#fbf0d9;color:#1f1830;max-width:900px;margin:auto;padding:12px}pre{white-space:pre-wrap;font:13px/1.35 monospace}#map{white-space:pre;overflow:auto}input,textarea,button{font:inherit;padding:6px;margin:3px 0}textarea{width:100%;box-sizing:border-box}#squad{width:100%;box-sizing:border-box}</style></head><body>
-<h1>Skirmish in plain text</h1><p>The online game without the 3D. You can play someone who's using the normal version.</p>
+<h1>Skirmish in plain text <small>series v1</small></h1><p>The online game without the 3D. You can play someone who's using the normal version.</p>
 <label>Name <input id="name" maxlength="14" value="Player"></label> <label>Squad, as class:kit <input id="squad" value="vanguard, ranger, mage, rogue"></label><p id="kitlist"></p>
-<button id="start">Start a match</button> <label>Code <input id="code"></label> <button id="join">Join</button>
+<button id="start">Start a match</button> <label>Code <input id="code"></label> <button id="join">Join</button> <label><input type="checkbox" id="again" checked> Rematch automatically on the same code</label>
 <pre id="say" aria-live="polite"></pre><pre id="map"></pre>
 <label>Orders, one a line: "2 a 101" attacks, "2 m 4 5" moves, "2 s volley 4 5" special move, "2 w" stance, "2 r" reload, "2 b 4 5" break, "end"<textarea id="orders" rows="4"></textarea></label><button id="go">Go</button> <span id="done"></span>
 <pre id="log"></pre><script>/*GAME*/</script></body></html>
