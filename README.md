@@ -62,3 +62,9 @@ Turn-based tactics, random maps and foes. Separate from Grindstone and shares no
 - RULES is 3: unfinished v1.1 matches can't be carried on.
 - Balance: `node test/duel.mjs 1800 seed=100000` (one fighter at a time) and `node test/versus.mjs 2500 kits` (the online order). The computer plays both sides, so treat anything within 5% of 50 as fine and don't read much into trap kits.
 - v1.2.1: Mace and shield heals the Cleric 3 on every hit they land (`leech`), the one way a Cleric can heal themselves. It's set when the kit is handed out, so matches already going aren't affected and RULES stays 3.
+
+## v1.3: a trait for every class
+- `TRAITS` is the name and wording, `TUNE` the numbers, `traitOn(s, u)` says when the badge shows. What a trait has to remember is in `NOTES`. `test/rules.mjs` has a scene for them.
+- Balance when released (computer on both sides): each trait moves its class's win rate by -0.7 to +1.9, classes win 48-52%. The side that gets the first kill still wins about 76%.
+- `TUNE.off = (u) => ...` switches traits off for chosen units, for paired comparisons.
+- RULES is 4: unfinished v1.2 matches can't be carried on.

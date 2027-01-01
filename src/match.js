@@ -9,7 +9,7 @@
 import * as R from './rules.js';
 import { Room, NOW } from './net.js';
 // both phones must play by the same rules: raise this whenever rules.js changes what a move does
-export const RULES = 3;
+export const RULES = 4;
 const slot = (n) => 'm' + String(n).padStart(4, '0');
 export const other = (side) => (side === 'hero' ? 'foe' : 'hero');
 // everything below comes from someone else's phone, so check it before using it

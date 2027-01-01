@@ -31,6 +31,7 @@ function howTo(back) {
   <p><b>Special moves:</b> tap the button, then an orange tile.</p>
   <p><b>Done?</b> Use your last AP on a stance like Watch or Defend, then End turn.</p>
   <h2>Kits and passives</h2><p>Every kit has its own special moves, plus a passive that\u2019s always on. You\u2019ll see it when you pick the kit, or by tapping the fighter.</p>
+  <h2>Traits</h2><p>Each class also has a trait with an upside and a catch. It switches on mid-fight (a \u2728 badge shows when it has), and some change with who else is in your squad.</p>
   <h2>Not sure what something is?</h2><p>Tap it. Any fighter, crate, tree or fire will tell you about itself, even when it\u2019s not your turn.</p>
   <h2>Staying alive</h2><ul><li><b>Cover:</b> stand behind things. A half shield makes you ${R.COVER[1]}% harder to shoot, a full one ${R.COVER[2]}%.</li><li><b>Height:</b> being higher up adds accuracy, damage and range.</li><li><b>Fire</b> spreads through grass and timber. Water or a roll puts you out.</li><li><b>Shoving</b> people off ledges or into spikes works beautifully.</li></ul>
   <h2>Reloading</h2><p>Guns run out. Reloading costs 2 AP (1 with twin pistols) and only happens when you tap Reload, or a button that says it will reload.</p>
@@ -95,7 +96,7 @@ function scout() {
   if (match && match.chosen) { $('#prep').innerHTML = `<div class="kit"><b>You\u2019re set.</b> The match starts once ${match.them} has picked kits. You can close this and come back.</div>${invite('Your kit pick')}`; return; }
   $('#prep').innerHTML = `<div class="squad">${heroes().map((h) => `<button data-h="${h.id}" class="${h === u && !eyed ? 'on' : ''}" aria-label="${h.name}"><img src="${FACES[h.look]}" alt=""></button>`).join('')}<button id="begin">${match ? 'Next' : 'Fight!'}</button></div>` + (eyed
     ? match ? `<div class="kit"><b>${eyed.name}.</b> ${BLURB[eyed.kind]} You\u2019ll see which kit ${match.them} picked when the match starts.</div>` : `<div class="kit"><b>${eyed.name}</b> ${eyed.hp} HP<br>${R.traits(eyed).join('. ')}.${eyed.skills.length ? ` <b>${c(eyed.skills)}.</b>` : ''}</div>`
-    : `<div class="kits">${L.map((q) => `<button data-kit="${q.id}" class="${q === l ? 'on' : ''}">${q.name}</button>`).join('')}</div><div class="kit"><b>${u.max} HP · ${u.apMax} AP${u.mpMax ? ` · ${u.mpMax} MP` : ''}${u.armour ? ` · armour ${u.armour}` : ''}${u.block ? ' · blocks' : ''}</b> ${R.WEAPONS[u.weapon].none ? '' : R.traits(u)[0] + '.'} ${l.tip}<br><b>Passive: ${l.pas.name}.</b> ${l.pas.tip}<br>${l.skills.map((id) => `<b>${R.SKILLS[id].name}</b> <i>${cost(R.SKILLS[id])}</i> ${R.SKILLS[id].tip}`).join('<br>')}<br>${u.stance ? `<b>${R.STANCES[u.stance].name}</b> <i>ends turn</i> ${R.STANCES[u.stance].tip}` : ''}</div>`);
+    : `<div class="kits">${L.map((q) => `<button data-kit="${q.id}" class="${q === l ? 'on' : ''}">${q.name}</button>`).join('')}</div><div class="kit"><small><b>Trait: ${R.TRAITS[u.kind].name}.</b> ${R.TRAITS[u.kind].tip}</small><br><b>${u.max} HP · ${u.apMax} AP${u.mpMax ? ` · ${u.mpMax} MP` : ''}${u.armour ? ` · armour ${u.armour}` : ''}${u.block ? ' · blocks' : ''}</b> ${R.WEAPONS[u.weapon].none ? '' : R.traits(u)[0] + '.'} ${l.tip}<br><b>Passive: ${l.pas.name}.</b> ${l.pas.tip}<br>${l.skills.map((id) => `<b>${R.SKILLS[id].name}</b> <i>${cost(R.SKILLS[id])}</i> ${R.SKILLS[id].tip}`).join('<br>')}<br>${u.stance ? `<b>${R.STANCES[u.stance].name}</b> <i>ends turn</i> ${R.STANCES[u.stance].tip}` : ''}</div>`);
 }
 $('#prep').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
@@ -284,6 +285,7 @@ function aboutUnit(u) {
   const l = R.statuses(S, u), out = [`<b>${u.name}</b> ${u.hp}/${u.max} HP${u.armour ? ` \u00B7 armour ${u.armour}` : ''}${u.mpMax ? ` \u00B7 ${u.mp}/${u.mpMax} MP` : ''} \u00B7 ${u.side === side ? 'yours' : match ? match.them + '\u2019s' : 'enemy'}`];
   for (const q of l) out.push(`<p>${chip(q)}${q.tip}</p>`);
   const pas = R.passive(u); if (pas) out.push(`<p><b>Passive: ${pas.name}.</b> ${pas.tip}</p>`);
+  const trait = !u.pet && R.TRAITS[u.kind]; if (trait) out.push(`<p><b>Trait: ${trait.name}.</b> ${trait.tip}</p>`);
   const t = R.traits(u).filter((q) => !pas || !q.startsWith(pas.name + ':')); if (t.length) out.push(`<p>${t.join('. ')}.</p>`);
   if (u.skills.length) out.push(`<p><b>Moves:</b> ${u.skills.map((k) => R.SKILLS[k].name + (u.cds[k] > 0 ? ` (in ${u.cds[k]})` : '')).join(', ')}${u.stance ? ', ' + R.STANCES[u.stance].name : ''}</p>`);
   if (match && S.cut != null) out.push(`<p><b>Turn order:</b> ${u.num ? `number ${u.num}, ` : ''}acts in turn ${[0, 1, 2, 3].find((i) => R.slotSide(S, i) === u.side && !!u.late === i > 1) + 1} of the round.</p>`);

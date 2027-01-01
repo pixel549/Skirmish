@@ -87,6 +87,20 @@ const tests = {
     s = scene(); u = put(who(s, 'vanguard'), 5, 9); u.kind = 'sapper'; R.equip(s, u, 'demo'); u.ap = 6; R.useSkill(s, u, 'charge', 5, 7); v = put(foe(s), 5, 6); s.round = 2; s.turn = s.order.indexOf(u.id) - 1; R.nextTurn(s); assert(v.hp < 190 && !s.charges.length);
     u = who(s, 'ranger'); const n = s.units.length; R.equip(s, u, 'hound'); assert(s.units.length === n + 1 && s.order[s.order.indexOf(u.id) + 1] === s.units[n].id); R.equip(s, u, 'longbow'); assert(s.units.length === n && s.order.length === n);
   },
+  'every class has a trait, and each does what it says'() {
+    assert.deepEqual(Object.keys(R.TRAITS).sort(), Object.keys(R.CLASSES).sort());
+    const make = (k, mate = 'vanguard') => { const four = [...new Set([k, mate, 'mage', 'rogue', 'ranger'])].slice(0, 4), s = R.newFight(5, four, 1, undefined, 1); s.map.forEach((t) => Object.assign(t, { h: 0, o: null, g: false, fire: 0 })); s.units.forEach((u, i) => { u.x = i % s.W; u.y = i < s.W ? s.D - 1 : s.D - 2; u.ap = 6; u.armour = 0; u.dm = 0; u.block = u.guard = u.heavy = false; u.move = 1; u.hp = u.max = 200; }); return s; };
+    let s = make('vanguard'), v = put(who(s, 'vanguard'), 5, 5); assert.equal(R.tauntOdds(s, v), 0.6); for (const u of s.units) if (u.side === 'hero') u.hp = 60; assert.equal(R.tauntOdds(s, v), 0.9);
+    s = make('reaver'); let u = put(who(s, 'reaver'), 5, 5), f = put(foe(s), 5, 4); u.weapon = 'axe'; const a = R.odds(s, u, f); u.hp = 90; assert.equal(R.odds(s, u, f).hi, a.hi + 3);
+    s = make('rogue'); u = put(who(s, 'rogue'), 5, 5); f = put(foe(s), 5, 4); u.weapon = 'sword'; const b = R.odds(s, u, f); put(who(s, 'vanguard'), 6, 5); assert.equal(R.odds(s, u, f).crit, b.crit - 20);
+    s = make('ranger'); u = put(who(s, 'ranger'), 5, 9); f = put(foe(s), 5, 5); u.weapon = 'bow'; const c = R.odds(s, u, f).hit; u.still = true; assert.equal(R.odds(s, u, f).hit, Math.min(99, c + R.TUNE.patience)); assert.equal(R.stepCost(s, u, 5, 9, 5, 8), 2);
+    s = make('gunslinger'); u = put(who(s, 'gunslinger'), 5, 9); const ap = R.attackCost(u); u.show = 1; assert.equal(R.attackCost(u), ap - 1);
+    s = make('marksman'); u = put(who(s, 'marksman'), 5, 9); f = put(foe(s), 5, 5); u.weapon = 'bow'; s.round = 2; const d = R.odds(s, u, f); u.stung = true; const e = R.odds(s, u, f); assert(e.crit === d.crit - R.TUNE.nerves && e.hit === d.hit - 15);
+    s = make('sapper'); u = put(who(s, 'sapper'), 5, 5); R.equip(s, u, 'scatter'); u.ap = 2; u.cds = {}; assert(!R.skillReady(u, 'grenade')); u.fuse = true; assert(R.skillReady(u, 'grenade'));
+    s = make('mage'); u = put(who(s, 'mage'), 5, 9); R.equip(s, u, 'fire'); u.ap = 6; assert.equal(R.skillArea(s, u, 'fireball', 5, 5).length, 9); u.storm = 2; assert.equal(R.skillArea(s, u, 'fireball', 5, 5).length, 25);
+    for (let i = 0; i < 30; i++) { const q = make('mage'), m = put(who(q, 'mage'), 5, 9), tank = put(who(q, 'vanguard'), 5, 5); for (let k = 0; k < i; k++) q.r(); R.equip(q, m, 'fire'); m.ap = 6; m.storm = 2; tank.hp = tank.max = 200; R.useSkill(q, m, 'fireball', 5, 5); assert.equal(tank.hp, 200); }
+    s = make('cleric'); u = put(who(s, 'cleric'), 0, 12); R.equip(s, u, 'mace'); u.ap = 6; u.hp = 20; v = put(who(s, 'vanguard'), 0, 2); v.hp = 150; assert(!R.skillTargets(s, u, 'mend').some((q) => q.y === 2)); v.hp = 50; R.useSkill(s, u, 'mend', 0, 2); assert(v.hp >= 62 && u.hp === 17 && u.gave); assert(!R.skillTargets(s, u, 'mend').some((q) => q.y === 2), 'only once a turn');
+  },
   'every kit has a passive, and each does what it says'() {
     for (const k in R.CLASSES) for (const l of R.loadoutsOf(k)) assert(l.pas && l.pas.name && l.pas.tip.endsWith('.'), k + l.id);
     // two spare heroes and two foes on a bare board, dressed as whatever's wanted
