@@ -29,18 +29,20 @@ async function join() {
 async function seat(code, A, s) {
   const form = R.defaultForm(s); await send(code, { 'p/foe': writePlayer($('#name').value, s, form), map: R.pack(R.newMatch(crypto.getRandomValues(new Uint32Array(1))[0] >>> 1, A, { squad: s, form })), turn: 'kits' }); keep(code, { side: 'foe', kits });
 }
+// the squad box as it stands when a game ends is what we take into the next one; if it won't read, keep the last squad
+function pick(old) { try { return squad(); } catch (e) { note(`${e.message} Keeping the last squad.`); kits = old; return Object.keys(old); } }
 // a match is over: go on to the rematch, making it first if we're the host and no one has yet
 async function onward() {
-  const code = m.code, { side, kits: mine, game = 1 } = saved()[code], s = Object.keys(mine), here = m; if (moving) return;
+  const code = m.code, { side, kits: mine, game = 1 } = saved()[code], here = m; if (moving) return;
   let next = findCode(here.room.data?.next || ''); if (!next && (side !== 'hero' || !$('#again').checked)) return;
   moving = true;
   try {
     if (!next) {
       next = saved()[code].made || newCode();
-      if (!saved()[code].made) { await send(next, { made: NOW, 'p/hero': writePlayer($('#name').value, s, R.defaultForm(s)), turn: 'join' }); keep(next, { side: 'hero', kits: mine }); keep(code, { made: next }); }
+      if (!saved()[code].made) { const s = pick(mine); await send(next, { made: NOW, 'p/hero': writePlayer($('#name').value, s, R.defaultForm(s)), turn: 'join' }); keep(next, { side: 'hero', kits }); keep(code, { made: next }); }
       try { await send(code, { next }); } catch (e) { next = findCode(await peek(DB, code, 'next') || ''); if (!next) throw e; }   // someone else named the rematch first
     }
-    if (!saved()[next]) { const p = await peek(DB, next, 'p'), A = readPlayer(p?.hero); if (!A || p.foe || A.v !== RULES) throw new Error('Can\u2019t join the rematch.'); kits = mine; await seat(next, A, s); }
+    if (!saved()[next]) { const p = await peek(DB, next, 'p'), A = readPlayer(p?.hero); if (!A || p.foe || A.v !== RULES) throw new Error('Can\u2019t join the rematch.'); await seat(next, A, pick(mine)); }
     keep(next, { root: root(code), game: game + 1 });
     if (m === here) { note(`=== game ${game + 1}, room ${next} ===`); S = null; open(next); }
   } catch (e) { note(e.message + ' Trying again shortly.'); setTimeout(() => { if (m === here) show(); }, 10000); }
@@ -94,5 +96,5 @@ async function go() {
 let count = 0;
 const safe = (f) => async () => { try { await f(); } catch (e) { put(e.message); } };
 $('#start').onclick = safe(start); $('#join').onclick = safe(join); $('#go').onclick = safe(go); $('#kitlist').textContent = Object.keys(R.CLASSES).map((k) => `${k}: ${R.loadoutsOf(k).map((q) => q.id).join(' ')}`).join(' \u00B7 ');
-{ const c = findCode(location.hash.replace('#m=', '')); if (c) { $('#code').value = c; if (saved()[c]) open(c); } }
+{ const c = findCode(location.hash.replace('#m=', '')); if (c) { $('#code').value = c; if (saved()[c]) { $('#squad').value = Object.entries(saved()[c].kits).map((q) => q.join(':')).join(', '); open(c); } } }
 window.PLAIN = { get m() { return m; }, get S() { return S; } };

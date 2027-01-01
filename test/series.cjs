@@ -8,6 +8,8 @@ const { chromium } = require('/opt/npm-tools/node_modules/playwright'), { start 
     for (const p of [A, B]) { await p.waitForFunction((g) => new RegExp(`game ${g}\\.[^]*speed numbers`).test(document.querySelector('#say').textContent), game); const t = await p.textContent('#say'); await p.fill('#orders', t.slice(t.indexOf('numbers ', t.indexOf('e.g.')))); await p.click('#go'); }
     for (const p of [A, B]) await p.waitForFunction(() => /Round/.test(document.querySelector('#say').textContent));
     if (game === 2) { await B.reload(); await B.waitForFunction(() => /game 2\.[^]*Round/.test(document.querySelector('#say').textContent)); }
+    if (game === 2) { await A.fill('#squad', 'reaver:maul, cleric, mage:frost, sapper'); await B.fill('#squad', 'nonsense'); }
+    if (game === 3) { assert.deepStrictEqual(await A.evaluate(() => PLAIN.S.units.filter((u) => u.side === PLAIN.m.side).map((u) => u.kind).sort()), ['cleric', 'mage', 'reaver', 'sapper']); assert.deepStrictEqual(await B.evaluate(() => PLAIN.S.units.filter((u) => u.side === PLAIN.m.side).map((u) => u.kind).sort()), ['mage', 'ranger', 'rogue', 'vanguard']); }
     await (game === 2 ? A : B).evaluate(() => PLAIN.m.resign());
   }
   for (const p of [A, B]) await p.waitForFunction(() => /game 4\./.test(document.querySelector('#say').textContent));

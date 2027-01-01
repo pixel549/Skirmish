@@ -68,4 +68,4 @@ Turn-based tactics, random maps and foes. Separate from Grindstone and shares no
 - Balance when released (computer on both sides): each trait moves its class's win rate by -0.7 to +1.9, classes win 48-52%. The side that gets the first kill still wins about 76%.
 - `TUNE.off = (u) => ...` switches traits off for chosen units, for paired comparisons.
 - RULES is 4: unfinished v1.2 matches can't be carried on.
-The text version plays series: when a match ends, the host makes a rematch, writes its code to the old room's `next`, and both pages follow. One code shared once covers every game. No database rule changes. Test: `test/series.cjs`.
+The text version plays series: when a match ends, the host makes a rematch, writes its code to the old room's `next`, and both pages follow. One code shared once covers every game. Each side's squad box is read again for every rematch. No database rule changes. Test: `test/series.cjs`.
