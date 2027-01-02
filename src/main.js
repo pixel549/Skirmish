@@ -240,11 +240,11 @@ function ui() {
         bits.push(`Move for ${sel.cost} AP`); if (up) bits.push(up > 0 ? `${up} level${up > 1 ? 's' : ''} up` : `${-up} down`); if (shots.length) bits.push(`cover from ${safe} of ${shots.length} shooters`);
         btn.push(`<button data-a="move">Move<small>${sel.cost} AP</small></button>`);
       }
-      info = bits.join(' · ') + (bits.length ? '. ' : '') + describe(t);
+      info = bits.join(' · ') + (bits.length ? '.<br>' : '') + describe(t);
       if (R.canBreak(S, u, sel.x, sel.y)) btn.push(`<button data-a="break">${w.shot ? 'Shoot' : 'Smash'} it<small>${w.ap} AP</small></button>`);
       if (!btn.length && !match) btn.push('<button data-a="end">End turn</button>');
     }
-    else if (sel && sel.kind === 'trek') { info = `<b>${sel.turns} turns away.</b> Go as far as you can along this path for ${R.moveCost(sel.stop)} AP? ${describe(R.tileAt(S, sel.x, sel.y))}`; btn.push(`<button data-a="trek">Head there<small>${R.moveCost(sel.stop)} AP now</small></button>`); }
+    else if (sel && sel.kind === 'trek') { info = `<b>${sel.turns} turns away.</b> Go as far as you can along this path for ${R.moveCost(sel.stop)} AP?<br>${describe(R.tileAt(S, sel.x, sel.y))}`; btn.push(`<button data-a="trek">Head there<small>${R.moveCost(sel.stop)} AP now</small></button>`); }
     else if (mode) { const k = R.SKILLS[mode]; info = `<b>${k.name}.</b> ${k.tip}${sel ? '' : ' Tap an orange tile.'}`; if (sel) btn.push(`<button data-a="cast">Do it<small>${cost(k)}</small></button>`); }
     else if (u.unarmed) info = 'Your spear\u2019s on the ground. Walk over it to pick it up. You get +2 AP each turn until then.';
     else if (match && S.round === 1) info = side === S.first ? `You\u2019re first.${S.bonus ? ` ${S.bonus} extra AP each this round to get into position.` : ''}` : `You\u2019re second, which is a small edge, so you get 3 less AP each this round.`;
@@ -305,13 +305,26 @@ $('#note').onclick = (e) => { if (e.target.closest('.x')) { noted = null; showNo
 function best(u) {
   return R.alive(S, theirs()).map((v) => ({ v, p: R.plan(S, u, v) })).filter((o) => !o.p.why).sort((a, b) => !!a.p.node - !!b.p.node || a.v.hp - b.v.hp)[0]?.v;
 }
+// a tile as stats, worked out from the same numbers the rules use. Costs are from level ground.
+const EXTRA = { barrel: 'Hit or burnt: 8\u201314 damage, 3\u00d73', spikes: '6 damage if you end on it', water: 'No attacking from it \u00b7 puts out fire', pit: 'Shoved in: takes fall damage', pillar: 'A blast topples it: 9 damage, 2 tiles', cache: 'First there: heal 12, reload, specials ready', ballista: 'Fire from it: 12\u201318 dmg, 92%, range 13, 4 AP', tower: 'Ladder \u00b7 falls in a blast' };
 function describe(t) {
-  const o = R.obj(t), out = [];
-  if (t.fire) out.push(`<b>On fire</b> for ${t.fire} more round${t.fire > 1 ? 's' : ''}.`);
-  if (o) out.push(`<b>${o.name}.</b> ${o.stand ? '' : 'Can\u2019t be climbed. '}${o.tip}${o.hp ? ` ${t.hp ?? o.hp}/${o.hp} hp.` : ''}`);
-  if (t.smoke) out.push('<b>Smoke.</b> Can\u2019t be shot into, out of or through.');
-  if (t.g) out.push('<b>Long grass.</b> Half cover, and it burns.');
-  return out.join(' ');
+  const o = R.obj(t), out = [], high = R.stand(t), pct = (n) => `\u2212${R.COVER[n]}% enemy shot accuracy`;
+  if (t.fire) out.push(`On fire ${t.fire} more round${t.fire > 1 ? 's' : ''}: sets you alight, 3 dmg a turn`);
+  if (o) {
+    if (!o.stand) out.push('Can\u2019t enter'); else { const up = o.top || 0; out.push(`${1 + (o === R.OBJ.tower ? 2 : up === 2 ? 3 : Math.abs(up) && 1) + (o.slow || 0)} AP to enter`); }
+    if (o.block) out.push(`Cover beside it: ${pct(Math.min(2, o.block))}`);
+    if (o.block >= 2) out.push('Blocks sight');
+    if (o.rail) out.push(`Cover on it: ${pct(1)}`);
+    if (EXTRA[t.o]) out.push(EXTRA[t.o]);
+    if (o.burn) out.push(`Burns ${o.burn} round${o.burn > 1 ? 's' : ''}`);
+    if (o.hp) out.push(`${t.hp ?? o.hp}/${o.hp} HP`);
+  }
+  if (t.g) out.push(`Cover on it: ${pct(1)} \u00b7 burns 3 rounds`);
+  if (t.smoke) out.push('Smoke: no shots in, out or through');
+  if (high) out.push(`Height ${high > 0 ? '+' : ''}${high}${high > 0 ? ' (each level over target: +8% hit, +1 dmg)' : ' (attacking uphill: \u22128% hit a level)'}`);
+  if (!out.length) return '';
+  const name = o ? o.name : t.g ? 'Long grass' : t.fire ? 'Fire' : t.smoke ? 'Smoke' : high > 0 ? 'High ground' : 'Low ground';
+  return `<b>${name}.</b> ${out.join(' \u00b7 ')}.`;
 }
 function tap(x, y) {
   if (match && scoutingNow() && match.chosen) return;
