@@ -26,7 +26,7 @@ function howTo(back) {
   $('#sheet').innerHTML = `<h1>How to play</h1><div class="how">
   <h2>The aim</h2><p>Knock out the other squad before they knock out yours.</p>
   <h2>Your turn</h2><p>Everyone gets about ${R.AP} action points (AP) a turn. Walking, attacking and special moves all cost AP.</p>
-  <p><b>Move:</b> tap a coloured tile, then tap it again. Solid blue leaves enough AP to attack afterwards; striped doesn\u2019t.</p>
+  <p><b>Move:</b> tap a coloured tile, then press <b>Move</b> underneath. Tapping the board never moves or attacks by itself. Solid blue leaves enough AP to attack afterwards; striped doesn\u2019t.</p>
   <p><b>Attack:</b> anyone you can hit has a red marker with your chance to hit. Tap them, then tap Attack. A white marker means you\u2019d have to walk or reload first.</p>
   <p><b>Special moves:</b> tap the button, then an orange tile.</p>
   <p><b>Done?</b> Use your last AP on a stance like Watch or Defend, then End turn.</p>
@@ -317,23 +317,21 @@ function tap(x, y) {
   if (match && scoutingNow() && match.chosen) return;
   if (scoutingNow()) { const q = R.unitAt(S, x, y); if (q && q.side !== side) return spy(q); if (q) { eyed = null; scouting = q.pet ? R.byId(S, q.owner) : q; return scout(); } const d = describe(R.tileAt(S, x, y)); if (d) $('#prep .kit').innerHTML = d; return; }
   const u = mine(), v = R.unitAt(S, x, y), same = v && noted && noted.id === v.id;
-  // it's always fine to look
+  // it's always fine to look: tapping the board only ever picks, and the buttons underneath do the doing
   if (!u || busy) { if (!S || S.over) return; noted = same ? null : v ? { id: v.id } : describe(R.tileAt(S, x, y)) ? { x, y } : null; return showNote(); }
   noted = null;
   if (mode) {
-    if (R.SKILLS[mode].on === 'self' || R.skillTargets(S, u, mode).some((t) => t.x === x && t.y === y)) { if (sel && sel.x === x && sel.y === y) return doit({ k: 'skill', id: mode, x, y }); if (R.SKILLS[mode].on === 'self') return; sel = { kind: 'skill', x, y }; return ui(); }
+    if (R.SKILLS[mode].on === 'self' || R.skillTargets(S, u, mode).some((t) => t.x === x && t.y === y)) { if (R.SKILLS[mode].on === 'self') return; sel = { kind: 'skill', x, y }; return ui(); }
     mode = null;
   }
   if (v && v.side !== u.side) {
-    if (sel && sel.kind === 'foe' && sel.x === x && sel.y === y) { const p = R.plan(S, u, v); if (!p.why && !p.reload) return doit({ k: 'engage', v: v.id }); }   // an empty gun needs the button that says so
     sel = { kind: 'foe', x, y };
   }
   else if (v && match && v !== u && R.isUp(S, v)) { sel = null; pickUnit(v); }
   else if (v) { sel = v === u || match ? null : { kind: 'friend', x, y }; noted = same ? null : { id: v.id }; }
   else {
     const n = !u.rooted && R.paths(S, u).get(R.key(x, y));
-    if (n && n.from) { if (sel && sel.kind === 'move' && sel.x === x && sel.y === y) return doit({ k: 'move', x, y }); sel = { kind: 'move', x, y, cost: R.moveCost(n), path: R.routeTo(n) }; }
-    else if (sel && sel.kind === 'trek' && sel.x === x && sel.y === y) return doit({ k: 'move', x: sel.stop.x, y: sel.stop.y });
+    if (n && n.from) { sel = { kind: 'move', x, y, cost: R.moveCost(n), path: R.routeTo(n) }; }
     else { const far = R.trek(S, u, x, y); if (far && far.stop && !R.canBreak(S, u, x, y)) sel = { kind: 'trek', x, y, ...far }; else sel = describe(R.tileAt(S, x, y)) ? { kind: 'look', x, y } : null; }
   }
   ui();
