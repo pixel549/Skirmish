@@ -481,6 +481,14 @@ export function statuses(s, u) {
   add(u.defend != null, '\u{1F6E1}\uFE0F', 'Defending', 'Runs in to take one hit for a friend.', true); add(u.bunker, '\u{1F6E1}\uFE0F', 'Bunkered', 'Nothing gets through from two sides.', true); add(u.dug, '\u{1F6E1}\uFE0F', 'Dug in', 'Half cover on every side until they move.', true);
   add(u.ward, '\u{1F52E}', 'Warded', `Soaks up the next ${u.ward} damage.`, true); add(u.retal, '\u2694\uFE0F', 'Retaliating', 'Hits back at the first enemy to hit them by hand.', true); add(u.slip, '\u{1F4A8}', 'Slippery', 'Dodges the first attack completely.', true);
   add(u.quick, '\u26A1', 'Quick draw', 'Shoots first at the next enemy to attack them.', true); add(u.guardian, '\u{1F49B}', 'Guardian', 'Heals the next friend hurt within 6 tiles.', true); add(u.lane, '\u{1F441}\uFE0F', 'Long watch', 'Shoots anyone who moves down their lane.', true); add(u.watch, '\u{1F441}\uFE0F', 'Watching', 'Attacks the first enemy to move into reach.', true); add(u.extra > 0, '\u23EB', 'Fired up', `+${u.extra} AP next turn.`, true);
+  // what the ground is doing for (or to) them
+  const t = tileAt(s, u.x, u.y), feet = stand(t), up = feet - Math.min(feet, ...s.units.filter((q) => q.hp > 0 && q.side !== u.side).map((q) => stand(tileAt(s, q.x, q.y))));
+  add(up > 0, '\u26F0\uFE0F', 'High ground', `Up to +${Math.min(3, up) * 8}% to hit and +${Math.min(3, up)} damage against enemies below.`, true);
+  const side = Math.max(0, ...DIR4.filter(([dx, dy]) => inside(s, u.x + dx, u.y + dy)).map(([dx, dy]) => Math.min(2, wallTop(tileAt(s, u.x + dx, u.y + dy)) - feet)));
+  add(side === 2, '\u{1F9F1}', 'Full cover', '\u221240% to shots coming from that side.', true); add(side === 1, '\u{1FAB5}', 'Half cover', '\u221220% to shots coming from that side.', true);
+  add(t.g, '\u{1F33F}', 'In long grass', 'Half cover from shots on every side.', true); add(t.o && OBJ[t.o].rail, '\u{1F5FC}', 'Behind the railing', 'Half cover from shots on every side.', true);
+  add(beside(s, u, 'vanguard:sword'), '\u{1F530}', 'Shieldwall', 'A friend beside them counts as half cover.', true);
+  add(t.o === 'water', '\u{1F4A7}', 'In water', 'Can\u2019t attack from here.'); add(t.smoke > 0, '\u{1F32B}\uFE0F', 'In smoke', 'Can\u2019t be shot, or shoot out, unless next to each other.');
   return out;
 }
 export const byId = (s, id) => s.units.find((u) => u.id === id);
