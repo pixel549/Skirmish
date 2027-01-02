@@ -359,6 +359,7 @@ export class Figure extends THREE.Group {
   }
   update(dt) {
     this.t += dt;
+    const lay = this.flat || 0; this.flat = Math.max(0, Math.min(1, lay + (this.floored ? dt : -dt) * 4)); if (lay && !this.flat) { this.rig.rotation.z = 0; this.rig.position.y = 0; } if (this.flat && !this.dead) { this.rig.rotation.z = 1.45 * this.flat; this.rig.position.y = 0.2 * this.flat; return; }   // knocked flat, until they can get up
     if (this.dead) {   // spin over backwards, bounce once, and pop out of the picture
       this.dead += dt; const k = Math.min(1, this.dead / 0.38), e = k * k; this.rig.rotation.x = -e * 1.5; this.rig.position.y = Math.sin(k * Math.PI) * 0.35 + 0.1 * e;
       if (this.dead > 0.8) { this.rig.scale.setScalar(Math.max(0.001, this.size * (1 - (this.dead - 0.8) / 0.18))); if (this.dead > 0.98) this.visible = false; } return;

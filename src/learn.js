@@ -16,7 +16,8 @@ const bare = (S, u, v, at = {}) => { const c = R.clone(S); c.map.forEach((t) => 
 // ---------- the running commentary ----------
 // What one action did, in plain words. B is the board before it, S after; hits come from lessonRound.
 export function tell(B, S, op, hits = []) {
-  const out = [], u = R.byId(S, op.u), b = R.byId(B, op.u), live = R.alive(S, 'foe').filter((f) => f.apMax);
+  const winded = S.units.filter((q) => q.hp > 0 && q.down && !(R.byId(B, q.id)?.down >= q.down)), spare = op.k === 'end' ? S.units.filter((q) => q.side === 'hero') : [];
+  const out = spare.map((q) => [q, R.spareTip(R.byId(B, q.id) || q)]).filter(([, t]) => t).slice(0, 1).map(([q, t]) => `${q.name} ended with AP to spare: <b>${t}</b>.`), u = R.byId(S, op.u), b = R.byId(B, op.u), live = R.alive(S, 'foe').filter((f) => f.apMax);
   const lost = S.units.filter((q) => q.side === 'foe' && R.byId(B, q.id) && q.hp < R.byId(B, q.id).hp).map((q) => [q, R.byId(B, q.id).hp - q.hp]);
   if (op.k === 'end') {
     if (hits.length > 2) out.push(`${hits.length} attacks landed for ${hits.slice(0, -1).map((h) => h.n).join(', ')} and ${hits[hits.length - 1].n}: <b>${hits.reduce((n, h) => n + h.n, 0)} damage</b>.`);
@@ -42,6 +43,7 @@ export function tell(B, S, op, hits = []) {
   else if (op.k === 'break') { const t = R.tileAt(S, op.x, op.y), a = R.tileAt(B, op.x, op.y); out.push(t.o === a.o ? `${R.obj(a).name}: ${t.hp}/${R.obj(a).hp} HP left.` : `The ${R.obj(a).name.toLowerCase()} is gone.`); }
   else if (op.k === 'douse') out.push('Out you go. That cost 2 AP.');
   else if (op.k === 'reload') out.push('Loaded.');
+  for (const q of winded) out.push(`${q.name} is <b>winded</b>: ${q.down} AP to get up.`);
   return out;
 }
 
@@ -64,7 +66,7 @@ export const LESSONS = [
     { say: (S) => `Now shoot the target. Tap him, then <b>Attack</b>. The number over his head is your chance to hit.${me(S).ap < R.attackCost(me(S)) ? ' You\u2019re short on AP, so press <b>End turn</b> first.' : ''}`,
       want: (S, c) => c.op.k === 'engage',
       good: 'Bows lose 4% for every tile past the third, so closer is usually better. Just not right next to him.' },
-    { say: 'When you\u2019ve nothing left to do, press <b>End turn</b>. Your AP comes back, but unused AP is gone.', want: (S, c) => c.op.k === 'end', good: 'That\u2019s a turn: move, attack, end. Nothing on this range hits back. That changes now.' } ] },
+    { say: 'When you\u2019ve nothing left to do, press <b>End turn</b>. Up to 3 unused AP turn into a small bonus, different for each class. The button tells you what you\u2019d get.', want: (S, c) => c.op.k === 'end', good: 'That\u2019s a turn: move, attack, end. Nothing on this range hits back. That changes now.' } ] },
 
   { id: 'cover', name: 'Taking cover', blurb: 'Boulders, rubble, grass and trees, with a turret shooting at you.', steps: [
     { build: () => R.stage([{ kind: 'ranger', kit: 'longbow', x: -1, y: 4 }], [{ q: 'turret', x: 0, y: -1, live: true, hp: 60 }], [[1, 2, rock]], 5),
@@ -85,24 +87,30 @@ export const LESSONS = [
 
   { id: 'height', name: 'High ground', blurb: 'Towers, cliffs, and how far a sword reaches.', steps: [
     { build: () => R.stage([{ kind: 'ranger', kit: 'longbow', x: 0, y: 5 }], [{ q: 'turret', x: 0, y: -3, live: true, hp: 60 }], [[0, -3, tower], [2, 2, rock], [-3, 2, tree]], 4),
-      say: (S) => `That turret is on a watchtower, <b>${up(S, foe(S))} levels up</b>. Each level adds 8% to hit, 1 damage and a tile of range, so it reaches ${R.WEAPONS.turretgun.range + 3} tiles instead of ${R.WEAPONS.turretgun.range}. Find something that will protect you.`,
-      want: (S) => { const a = me(S), f = foe(S); return R.reach(f, a) <= 9.5 && (R.cover(S, f, a) > 0 || !R.canHit(S, f, a)); },
+      say: (S) => `That turret is on a watchtower, <b>${up(S, foe(S))} levels up</b>. Each level adds 8% to hit and 1 damage, and from up there it reaches ${R.WEAPONS.turretgun.range + R.TUNE.high[3]} tiles instead of ${R.WEAPONS.turretgun.range}. Find something that will protect you.`,
+      want: (S) => { const a = me(S), f = foe(S); return R.reach(f, a) <= 11.5 && (R.cover(S, f, a) > 0 || !R.canHit(S, f, a)); },
       good: 'Nice. The tree is tall enough. The boulder isn\u2019t: from up there the turret shoots straight over it.' },
     { build: () => R.stage([{ kind: 'ranger', kit: 'longbow', x: 1, y: 5 }], [{ q: 'bandit', x: 0, y: -4, hp: 60 }], [[0, 3, tower]], 6),
       say: 'Your turn to have the tower. Climb it, then shoot the target. The climb costs extra, so you\u2019ll need to <b>End turn</b> in between.',
       want: (S, c) => c.op.k === 'engage' && up(S, me(S)) === 3,
-      good: (S, c) => { const a = R.odds(c.B, me(c.B), foe(c.B)), z = bare(c.B, me(c.B), foe(c.B)); return `From up there: <b>${a.hit}%</b> for ${a.lo}\u2013${a.hi}. From the ground on the same spot: ${z.hit}% for ${z.lo}\u2013${z.hi}. The railing gives you some cover too.`; } },
-    { build: () => R.stage([{ kind: 'vanguard', kit: 'sword', x: 0, y: 3 }], [{ q: 'vanguard', kit: 'sword', x: 0, y: -1, live: true, hp: 60 }], box(-1, -2, 1, -1, { h: 3 }), 2),
-      say: 'An enemy Vanguard on a cliff <b>3 levels up</b>. He won\u2019t move, but he\u2019ll swing at anyone he can reach. Stand right under him and press <b>End turn</b>.',
+      good: (S, c) => { const a = R.odds(c.B, me(c.B), foe(c.B)), z = bare(c.B, me(c.B), foe(c.B)); return `From up there: <b>${a.hit}%</b> for ${a.lo}\u2013${a.hi}. From the ground on the same spot: ${z.hit}% for ${z.lo}\u2013${z.hi}. The railing gives you some cover too, but anyone can chop a tower down.`; } },
+    { build: () => R.stage([{ kind: 'vanguard', kit: 'sword', x: 0, y: 3 }], [{ q: 'vanguard', kit: 'sword', x: 0, y: -1, live: true, hp: 60 }], box(-1, -2, 1, -1, { h: 2 }), 2),
+      say: 'An enemy Vanguard on a ledge <b>2 levels up</b>. He won\u2019t move, but he\u2019ll swing at anyone he can reach. Stand right under him and press <b>End turn</b>.',
       want: (S, c) => c.op.k === 'end' && R.dist(me(S), foe(S)) === 1,
-      good: 'Nothing. Hand weapons only reach <b>2 levels</b> up or down, so his sword is too short. Yours is too, so you can\u2019t hit him either.', miss: 'Too far away to prove anything. Get right up against the cliff, under him.' },
-    { build: () => R.stage([{ kind: 'vanguard', kit: 'sword', x: 0, y: 0 }], [{ q: 'vanguard', kit: 'sword', x: 0, y: -1, live: true, hp: 60 }], box(-1, -2, 1, -1, { h: 2 }), 3),
-      say: 'Same again, but this ledge is only <b>2 levels</b> up. Press <b>End turn</b>.', want: (S, c) => c.op.k === 'end' && c.hits.length > 0,
-      good: 'Now he can reach you, and he gets the height bonus too. Watchtowers are the exception: with a ladder there, people can fight all the way up and down.', miss: 'You got clear of him. Stand beside the ledge to see what he can do.' },
-    { build: () => R.stage([{ kind: 'vanguard', kit: 'sword', x: 0, y: 1 }], [{ q: 'vanguard', kit: 'spear', x: 0, y: -1, live: true, hp: 60 }], box(-1, -2, 1, -1, { h: 2 }), 3),
-      say: 'This is a <b>spear Vanguard</b>. His spear reaches <b>2 tiles</b>, so he can hit you from there. Find somewhere he can\u2019t, then <b>End turn</b>.',
-      want: (S, c) => c.op.k === 'end' && !c.hits.length, miss: 'He got you. Diagonals count as one tile, so you need to be at least 3 away. <b>Rewind</b> and try again.',
-      good: 'Out of reach. In a real fight he\u2019d also jab the first person to step into that reach each round, so don\u2019t wander back in.' } ] },
+      good: 'Nothing. Past one level up or down, each extra level takes <b>1 tile</b> off a hand weapon\u2019s reach. A sword only has 1 to start with, so his is too short. So is yours.', miss: 'Too far away to prove anything. Get right up against the ledge, under him.' },
+    { build: () => R.stage([{ kind: 'vanguard', kit: 'sword', x: 0, y: 0 }], [{ q: 'vanguard', kit: 'sword', x: 0, y: -1, live: true, hp: 60 }], box(-1, -2, 1, -1, { h: 1 }), 3),
+      say: 'Same again, but this ledge is only <b>1 level</b> up. Press <b>End turn</b>.', want: (S, c) => c.op.k === 'end' && c.hits.length > 0,
+      good: 'Now he can reach you, and he gets the height bonus too. One level up is an edge anyone can use. Any higher takes the right kit.', miss: 'You got clear of him. Stand beside the ledge to see what he can do.' },
+    { build: () => R.stage([{ kind: 'vanguard', kit: 'sword', x: 0, y: 0 }], [{ q: 'vanguard', kit: 'spear', x: 0, y: -1, live: true, hp: 60 }], box(-1, -2, 1, -1, { h: 2 }), 3),
+      say: 'This is a <b>spear Vanguard</b>, 2 levels up. A spear reaches <b>2 tiles</b>, and the height only takes one off, so he can hit you right under him. Find somewhere he can\u2019t, then <b>End turn</b>.',
+      want: (S, c) => c.op.k === 'end' && !c.hits.length, miss: 'He got you. Diagonals count as one tile, so you need a clear tile between you and the ledge. <b>Rewind</b> and try again.',
+      good: 'Out of reach. In a real fight he\u2019d also jab the first person to step into that reach each round, so don\u2019t wander back in.' },
+    { build: () => R.stage([{ kind: 'vanguard', kit: 'sword', x: 0, y: -1 }], [{ q: 'bandit', x: 1, y: -1, hp: 60 }], box(-1, -2, 1, 0, { h: 2 }), 4),
+      say: 'High ground is a risk too. You\u2019re both 2 levels up, and he\u2019s near the edge. <b>Shove</b> him off.', want: (S) => foe(S).down > 0,
+      good: (S) => `That hurt, and he\u2019s <b>winded</b>: ${foe(S).down} AP before he can do anything else, even if it takes him two turns. Anyone beside him gets +${R.TUNE.downHit}% to hit meanwhile. A one-level fall costs ${R.TUNE.wind[0]}. Mind your own edges.` },
+    { build: () => R.stage([{ kind: 'vanguard', kit: 'sword', x: 0, y: 1 }], [{ q: 'deadeye', x: 0, y: -1, hp: 60 }], [[0, -1, tower]], 4),
+      say: (S) => `He\u2019s on a watchtower, out of reach of your sword. So take the <b>tower</b>: it has ${here(S, foe(S)).hp} HP. Stand beside it, tap him, and press <b>Chop watchtower</b> until it falls.`, want: (S) => here(S, foe(S)).o !== 'tower',
+      good: 'Down it comes, and him with it. Fire works too: towers are wooden, and burn for 4 rounds before they collapse. So a tower is worth fighting for, but not somewhere to settle in.' } ] },
 
   { id: 'fire', name: 'Fire', blurb: 'Start one, watch it spread, put yourself out.', steps: [
     { build: () => R.stage([{ kind: 'mage', kit: 'fire', x: 0, y: 4 }], [{ q: 'bandit', x: 0, y: -1, hp: 60 }], [...box(-2, -3, 1, 0, grass), [2, -2, tree], [2, -1, grass], [3, -1, grass]], 8),
@@ -115,7 +123,7 @@ export const LESSONS = [
       want: (S) => !me(S).burn, good: (S) => `Out. ${here(S, me(S)).o === 'water' ? 'Water is slow to wade through and you can\u2019t attack from it, so don\u2019t stay in.' : 'Rolling is handy when there\u2019s no water about.'} And never run through grass while you\u2019re burning: it goes up with you.` } ] },
 
   { id: 'crowd', name: 'Surrounded', blurb: 'Five on one. How little damage can you take?', crowd: true, kitsOf: 'vanguard', steps: [
-    { build: () => crowd('sword'), ends: 'Take the hits', say: 'You\u2019re surrounded, but Vanguards are built for this. For this drill every enemy <b>always hits</b>, never crits, walks up to 3 tiles and swings once. Spend your AP to soften it, then press <b>Take the hits</b>.',
+    { build: () => crowd('sword'), ends: 'Take the hits', say: 'You\u2019re surrounded, but Vanguards are built for this. For this drill every enemy <b>always hits</b>, never crits, walks up to 3 tiles and swings once. Spend your AP to soften it, then press <b>Take the hits</b>. Leaving 2 AP spare takes 1 off every hit.',
       want: (S, c) => c.op.k === 'end', good: (S, c) => `${verdict(S, c)} <b>Rewind</b> or <b>Start over</b> and try something else. ${c.hits.some((h) => h.why.includes('flanked')) ? 'Someone stood directly opposite a mate: that\u2019s <b>flanking</b>, and your shield can\u2019t block it. Put your back to something.' : 'Nobody could flank you there, so your shield halved the first hit.'}` },
     { build: (kit) => crowd(kit || 'spear'), kits: true, ends: 'Take the hits', say: 'Vanguard is a <b>class</b>, but each class has <b>kits</b> that play differently. Pick another one below and see how well you can defend with it.',
       want: (S, c) => c.op.k === 'end', good: (S, c) => `${verdict(S, c)} Try another kit, or the same one a different way. Taunt and Defend won\u2019t help here: they\u2019re for protecting friends.` } ] },

@@ -147,6 +147,29 @@ const tests = {
     const all = Object.keys(R.LOADOUTS).flatMap((k) => R.LOADOUTS[k].map((l) => k + ':' + l.id)); assert.deepEqual(Object.keys(did).sort(), all.sort());
     const bad = []; for (const k of all) try { did[k](); } catch (e) { bad.push(k + ' ' + (e.stack.split('\n').slice(0, 1).join('') + ' ' + e.message).slice(0, 160)); } assert.equal(bad.join('\n'), '');
   },
+  'a hand weapon loses a tile of reach for each level past the first'() {
+    const at = (h, weapon, d) => { const s = scene({ '5,5': { h } }), u = put(who(s, 'vanguard'), 5, 5 + d), v = put(foe(s), 5, 5); u.weapon = weapon; u.ammo = 9; v.weapon = weapon; return [R.canHit(s, u, v), R.canHit(s, v, u)]; };
+    for (const [h, w, d, ok] of [[0, 'sword', 1, 1], [1, 'sword', 1, 1], [2, 'sword', 1, 0], [3, 'sword', 1, 0], [1, 'spear', 2, 1], [2, 'spear', 2, 0], [2, 'spear', 1, 1], [3, 'spear', 1, 0]]) assert.deepEqual(at(h, w, d), [!!ok, !!ok], `${w} ${h} up, ${d} away`);
+    const s = scene({ '5,4': { o: 'pit' } }), u = put(who(s, 'vanguard'), 5, 5), v = put(foe(s), 5, 4); u.weapon = 'sword'; assert(R.canHit(s, u, v), 'into a pit');
+  },
+  'bows reach 1, 3 and 5 tiles further from 1, 2 and 3 up'() {
+    for (const [h, n] of [[0, 0], [1, 1], [2, 3], [3, 5]]) { const s = scene({ '5,12': { h } }), u = put(who(s, 'vanguard'), 5, 12), v = put(foe(s), 5, 0); u.weapon = 'shortbow'; v.y = 12 - 5 - n; assert(R.canHit(s, u, v), h + ' up'); v.y--; assert(!R.canHit(s, u, v), h + ' up, one too far'); }
+  },
+  'a forced fall leaves you winded, paid off over turns'() {
+    const drop = (h, more = {}) => { const s = scene({ '5,5': { h }, '4,5': { h } }), u = put(who(s, 'vanguard'), 4, 5), v = put(foe(s), 5, 5); Object.assign(v, { hp: 99, max: 99, apMax: 5, ap: 0 }, more); R.equip(s, u, 'sword'); u.ap = 6; R.useSkill(s, u, 'shove', 5, 5); return { s, u, v }; };
+    const turn = (s, u) => { s.turn = (s.order.indexOf(u.id) + s.order.length - 1) % s.order.length; R.nextTurn(s); };
+    assert.equal(drop(0).v.down, 0); assert.equal(drop(1).v.down, 3); const { s, v } = drop(2); assert.equal(v.down, 6); assert.equal(R.unpack(R.pack(s)).units.find((q) => q.id === v.id).down, 6);
+    turn(s, v); assert(v.down === 1 && v.ap === 0 && !R.move(s, v, v.x + 1, v.y).length); turn(s, v); assert(v.down === 0 && v.ap === 4);
+    const own = drop(1, { ap: 5 }).v; assert(own.down === 0 && own.ap === 2, 'paid at once out of AP in hand');
+    const q = scene({ '5,5': { h: 1 } }), w = put(who(q, 'vanguard'), 5, 5); w.ap = 6; R.move(q, w, 5, 6); assert.equal(w.down, 0, 'stepping down is free');
+    const t = scene({ '5,5': { o: 'tower' } }), x = put(foe(t), 5, 5); x.ap = 0; R.smash(t, 5, 5, []); assert.equal(x.down, 6);
+  },
+  'AP left over turns into something'() {
+    const end = (kind, kit, ap) => { const s = scene(), u = put(who(s, 'vanguard'), 5, 9), f = put(foe(s), 5, 5); u.kind = kind; R.equip(s, u, kit); s.round = 2; u.ap = ap; s.turn = s.order.indexOf(u.id); f.weapon = 'longbow'; const b = R.odds(s, f, u); R.nextTurn(s); assert.equal(u.ap, 0); const a = R.odds(s, f, u); s.turn = (s.order.indexOf(u.id) + s.order.length - 1) % s.order.length; return { s, u, f, b, a }; }, again = (o) => { R.nextTurn(o.s); return o.u; };
+    let o = end('rogue', 'daggers', 6); assert.equal(o.b.hit - o.a.hit, 24); again(o); assert.equal(o.u.spare, 0);
+    o = end('vanguard', 'spear', 2); assert.equal(o.b.hi - o.a.hi, 1); assert.equal(end('vanguard', 'spear', 1).u.spare, 1); o = end('marksman', 'rifle', 3); assert.equal(again(o).ap, 8); o = end('marksman', 'rifle', 0); assert.equal(again(o).ap, 6);
+    o = end('mage', 'fire', 2); o.u.mp = 1; assert.equal(again(o).mp, 3); o = end('ranger', 'longbow', 3); again(o); o.u.still = false; const e = R.odds(o.s, o.u, o.f).hit; o.u.edge = 0; assert.equal(e - R.odds(o.s, o.u, o.f).hit, 15);
+  },
   'a pillar topples away from the blast'() { const s = scene({ '5,4': { o: 'pillar' } }), v = put(foe(s), 5, 2); R.smash(s, 5, 4, [], { x: 5, y: 5 }); assert(T(s, 5, 3).o === 'rubble' && T(s, 5, 2).o === 'rubble' && v.hp === 191); },
   'supplies and ballista'() { const s = scene({ '5,4': { o: 'cache' }, '7,9': { o: 'ballista' } }), u = put(who(s, 'marksman'), 5, 5); u.hp = 100; u.ammo = 0; u.cds = { steady: 3 }; R.move(s, u, 5, 4); assert(u.hp === 112 && u.ammo === 3 && !u.cds.steady && !T(s, 5, 4).o); put(u, 7, 9); u.ap = 6; const v = put(foe(s), 7, 0); assert(R.canGun(s, u, v)); assert(R.fireGun(s, u, v).length && u.weapon === 'rifle' && u.ap === 2); },
   'scenery can be broken by hand'() { const s = scene({ '5,4': { o: 'crate' } }), u = put(who(s, 'vanguard'), 5, 5); for (let i = 0; i < 6 && T(s, 5, 4).o; i++) { u.ap = 6; R.breakIt(s, u, 5, 4); } assert.equal(T(s, 5, 4).o, null); },

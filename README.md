@@ -76,3 +76,10 @@ The text version plays series: when a match ends, the host makes a rematch, writ
 - `stage()` and `lessonRound()` in `rules.js`: hand-laid boards, and the other side's go (live turrets shoot once; the surrounded drill always hits, for middling damage). Real matches use neither, so RULES stays 4.
 - Rewind restores the dice too: same choice, same result.
 - `SHOT=some/folder node test/learn.cjs` plays every step and photographs it. It takes about 10 minutes.
+
+## v1.8: high ground is worth fighting over
+- `handy()`: hand weapons work one level up or down; each level past that takes a tile off their reach (pits count as one down). `farther()` and `TUNE.high`: shots and throws go 1/3/5 tiles further from 1/2/3 up.
+- `knock()`: forced falls leave you winded (`u.down`, AP still owed; `TUNE.wind`). `getUp()` pays it off. Falling again while down adds nothing.
+- `settle()`: AP left at the end of a turn (up to 3) becomes `u.spare` (until their next turn) or `u.edge` (during it). `TUNE.spare` is the worth of each. Vanguard is half a point of damage per AP, rounded down: a full point made standing still the best defence.
+- Towers have 14 HP, and the computer chops them down. Going down to 14 took a shooter's free start on a tower from 72% wins to 70% (`node test/height.mjs 1500 perch`; v1.7 was 66%).
+- RULES is 5: unfinished v1.7 matches can't be carried on.

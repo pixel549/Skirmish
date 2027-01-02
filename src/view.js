@@ -367,7 +367,7 @@ export class View {
     let nf = 0;
     for (const g of this.gauges.values()) { const p = this.screen(g.at); g.tag.style.transform = `translate(${p.x}px,${p.y}px)`; }
     for (const [id, m] of this.actors) {
-      m.a.brace = m.u.defend != null || !!(m.u.bunker || m.u.dug || m.u.ward || m.u.slip); m.a.update(dt);
+      m.a.brace = m.u.defend != null || !!(m.u.bunker || m.u.dug || m.u.ward || m.u.slip); m.a.floored = m.u.down > 0 && m.u.hp > 0; m.a.update(dt);
       m.base.position.set(m.a.position.x, m.a.position.y + 0.02, m.a.position.z);
       if (id === this.activeId) this.ring.position.set(m.a.position.x, m.a.position.y + 0.03, m.a.position.z);
       const sh = nf < MAXU ? shared.uFeet.value[nf++] : null, dead = m.shown <= 0, p = this.screen(this.head(m));

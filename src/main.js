@@ -32,11 +32,11 @@ function howTo(back) {
   <p><b>Move:</b> tap a coloured tile, then press <b>Move</b> underneath. Tapping the board never moves or attacks by itself. Solid blue leaves enough AP to attack afterwards; striped doesn\u2019t.</p>
   <p><b>Attack:</b> anyone you can hit has a red marker with your chance to hit. Tap them, then tap Attack. A white marker means you\u2019d have to walk or reload first.</p>
   <p><b>Special moves:</b> tap the button, then an orange tile.</p>
-  <p><b>Done?</b> Use your last AP on a stance like Watch or Defend, then End turn.</p>
+  <p><b>Done?</b> Use your last AP on a stance like Watch or Defend, then End turn.</p><p><b>Spare AP:</b> up to ${R.TUNE.spareMax} left at the end of a turn isn\u2019t wasted. Vanguards take less damage, Rogues and Clerics get harder to hit, Reavers, Rangers and Gunslingers hit better next turn, Marksmen and Sappers carry up to 2 AP over, and Mages get MP. The End turn button says what you\u2019d get.</p>
   <h2>Kits and passives</h2><p>Every kit has its own special moves, plus a passive that\u2019s always on. You\u2019ll see it when you pick the kit, or by tapping the fighter.</p>
   <h2>Traits</h2><p>Each class also has a trait with an upside and a catch. It switches on mid-fight (a \u2728 badge shows when it has), and some change with who else is in your squad.</p>
   <h2>Not sure what something is?</h2><p>Tap it. Any fighter, crate, tree or fire will tell you about itself, even when it\u2019s not your turn.</p>
-  <h2>Staying alive</h2><ul><li><b>Cover:</b> stand behind things. A half shield makes you ${R.COVER[1]}% harder to shoot, a full one ${R.COVER[2]}%.</li><li><b>Height:</b> being higher up adds accuracy, damage and range.</li><li><b>Fire</b> spreads through grass and timber. Water or a roll puts you out.</li><li><b>Shoving</b> people off ledges or into spikes works beautifully.</li></ul>
+  <h2>Staying alive</h2><ul><li><b>Cover:</b> stand behind things. A half shield makes you ${R.COVER[1]}% harder to shoot, a full one ${R.COVER[2]}%.</li><li><b>Height:</b> each level above your target adds 8% to hit and 1 damage. Anything you shoot or throw also goes ${R.TUNE.high[1]}, ${R.TUNE.high[2]} or ${R.TUNE.high[3]} tiles further from 1, 2 or 3 levels up.</li><li><b>Hand weapons</b> work one level up or down. Each level past that takes a tile off their reach, so a sword can\u2019t touch someone two up, and a spear only can from right beside them.</li><li><b>Falls:</b> get shoved, dragged or blown off something and you\u2019re <b>winded</b>: ${R.TUNE.wind[0]} AP to get up, or ${R.TUNE.wind[1]} from two levels or more, carried over turns if need be. Anyone beside you gets +${R.TUNE.downHit}% to hit meanwhile. Climbing down yourself is safe.</li><li><b>Towers</b> burn, and anyone can chop one down with someone on it.</li><li><b>Fire</b> spreads through grass and timber. Water or a roll puts you out.</li><li><b>Shoving</b> people off ledges or into spikes works beautifully.</li></ul>
   <h2>Reloading</h2><p>Guns run out. Reloading costs 2 AP (1 with twin pistols) and only happens when you tap Reload, or a button that says it will reload.</p>
   <h2>Turn order online</h2><p>You\u2019re each dealt five numbers from 1 to 20. Bin one and give the rest to your squad, in secret.</p>
   <ul><li>The <b>split</b> is the average of all eight numbers in play.</li><li>The higher total goes first.</li><li>Each round has up to four turns: first player\u2019s fighters under the split, second player\u2019s, then the first player\u2019s on or over it, then the second player\u2019s.</li><li>The first player\u2019s lowest number always goes in the opening turn.</li></ul><p>The order never changes after that. It\u2019s along the top of the screen. Within a turn, use your people in any order.</p>
@@ -234,6 +234,7 @@ function ui() {
         const p = R.plan(S, u, v, aim); if (re && aim && p.why) continue; const o = p.why ? null : R.odds(S, u, v, { aim }, p.node || u);
         btn.push(`<button data-a="atk" data-aim="${aim || ''}" ${p.why ? 'disabled' : ''}>${re}${re ? label.toLowerCase() : label}<small>${p.why ? '—' : o.hit + '% · ' + p.cost + ' AP'}</small></button>`);
       }
+      if (R.canBreak(S, u, v.x, v.y)) { const t = R.tileAt(S, v.x, v.y); btn.push(`<button data-a="break">${w.shot ? 'Shoot' : 'Chop'} ${R.obj(t).name.toLowerCase()}<small>${t.hp ?? R.obj(t).hp} HP \u00b7 ${w.ap} AP</small></button>`); }
       if (R.atGun(S, u)) { const can = R.canGun(S, u, v) && u.ap >= R.WEAPONS.ballista.ap; btn.push(`<button data-a="gun" ${can ? '' : 'disabled'}>Ballista<small>${can ? R.odds(S, R.gunner(u), v).hit + '% · 4 AP' : '—'}</small></button>`); }
       const o = base.why ? null : R.odds(S, u, v, {}, base.node || u);
       info = `<b>${v.name}</b> ${v.hp}/${v.max} hp${base.reload ? ' \u00B7 <b>your gun\u2019s empty</b>' : ''}. ` + (base.why || `${o.lo}–${o.hi} damage${base.reload ? ' · reloading adds ' + R.reloadCost(u) + ' AP' : ''}${base.node ? ' · walks into range' : ''}${o.why.length ? ' · ' + o.why.join(', ') : ''}`);
@@ -265,7 +266,7 @@ function ui() {
       if (w.ammo) btn.push(`<button data-a="reload" ${u.ammo < w.ammo && u.ap >= R.reloadCost(u) ? '' : 'disabled'}>Reload<small>${R.reloadCost(u)} AP</small></button>`);
       if (u.burn) btn.push(`<button data-a="douse" ${u.ap >= 2 ? '' : 'disabled'}>Roll<small>fire out · 2 AP</small></button>`);
       else if (u.stance) btn.push(`<button data-a="watch" ${R.stanceReady(S, u) ? '' : 'disabled'}>${R.STANCES[u.stance].name}<small>${u.stance === 'defend' ? 'reach ' + R.defendSteps(u) : 'ends turn'}</small></button>`);
-      btn.push(match ? `<button data-a="end" class="${sure ? 'on' : ''}">${sure ? 'Really end?' : 'End turn'}<small>${spare().length ? spare().length + ' with AP left' : 'everyone up now'}</small></button>` : `<button data-a="end">${lesson && lesson.step?.ends ? lesson.step.ends : 'End turn'}</button>`);
+      btn.push(match ? `<button data-a="end" class="${sure ? 'on' : ''}">${sure ? 'Really end?' : 'End turn'}<small>${spare().length ? spare().length + ' with AP left' : 'everyone up now'}</small></button>` : `<button data-a="end">${lesson && lesson.step?.ends ? lesson.step.ends : 'End turn'}${R.spareTip(u) ? `<small>${R.spareTip(u)}</small>` : ''}</button>`);
     } else btn.push('<button data-a="back">Back</button>');
   }
   if (match && !human && !S.over && !match.quit) {
@@ -311,7 +312,7 @@ function best(u) {
   return R.alive(S, theirs()).map((v) => ({ v, p: R.plan(S, u, v) })).filter((o) => !o.p.why).sort((a, b) => !!a.p.node - !!b.p.node || a.v.hp - b.v.hp)[0]?.v;
 }
 // a tile as stats, worked out from the same numbers the rules use. Costs are from level ground.
-const EXTRA = { barrel: 'Hit or burnt: 8\u201314 damage, 3\u00d73', spikes: '6 damage if you end on it', water: 'No attacking from it \u00b7 puts out fire', pit: 'Shoved in: takes fall damage', pillar: 'A blast topples it: 9 damage, 2 tiles', cache: 'First there: heal 12, reload, specials ready', ballista: 'Fire from it: 12\u201318 dmg, 92%, range 13, 4 AP', tower: 'Ladder \u00b7 falls in a blast' };
+const EXTRA = { barrel: 'Hit or burnt: 8\u201314 damage, 3\u00d73', spikes: '6 damage if you end on it', water: 'No attacking from it \u00b7 puts out fire', pit: 'Shoved in: takes fall damage', pillar: 'A blast topples it: 9 damage, 2 tiles', cache: 'First there: heal 12, reload, specials ready', ballista: 'Fire from it: 12\u201318 dmg, 92%, range 13, 4 AP', tower: 'Ladder \u00b7 anyone can chop it down' };
 function describe(t) {
   const o = R.obj(t), out = [], high = R.stand(t), pct = (n) => `\u2212${R.COVER[n]}% enemy shot accuracy`;
   if (t.fire) out.push(`On fire ${t.fire} more round${t.fire > 1 ? 's' : ''}: sets you alight, 3 dmg a turn`);
@@ -326,7 +327,7 @@ function describe(t) {
   }
   if (t.g) out.push(`Cover on it: ${pct(1)} \u00b7 burns 3 rounds`);
   if (t.smoke) out.push('Smoke: no shots in, out or through');
-  if (high) out.push(`Height ${high > 0 ? '+' : ''}${high}${high > 0 ? ' (each level over target: +8% hit, +1 dmg)' : ' (attacking uphill: \u22128% hit a level)'}`);
+  if (high) out.push(`Height ${high > 0 ? '+' : ''}${high}${high > 0 ? ' (each level over target: +8% hit, +1 dmg, more range)' : ' (attacking uphill: \u22128% hit a level)'}`);
   if (!out.length) return '';
   const name = o ? o.name : t.g ? 'Long grass' : t.fire ? 'Fire' : t.smoke ? 'Smoke' : high > 0 ? 'High ground' : 'Low ground';
   return `<b>${name}.</b> ${out.join(' \u00b7 ')}.`;

@@ -248,7 +248,7 @@ export const OBJ = {
   crate: { name: 'Crate', stand: true, top: 1, block: 1, hp: 6, burn: 3, tip: 'Climb on, or hide behind.' },
   rock: { name: 'Boulder', stand: true, top: 1, slow: 1, block: 1, hp: 14, tip: 'Awkward to climb. Breaks into rubble.' },
   wall: { name: 'Wall', stand: true, top: 2, block: 2, hp: 22, tip: 'Flat on top, but a hard climb. Breaks into rubble.' },
-  tower: { name: 'Watchtower', stand: true, top: 3, block: 0, hp: 20, burn: 4, rail: true, tip: 'A ladder up: long view, and a railing for cover. Burns, and comes down in a blast.' },
+  tower: { name: 'Watchtower', stand: true, top: 3, block: 0, hp: 14, burn: 4, rail: true, tip: 'A ladder up: long view, and a railing for cover. It burns, and anyone can chop it down.' },
   barrel: { name: 'Powder barrel', stand: false, block: 1, hp: 1, burn: 1, tip: 'Explodes if hit or burnt.' },
   tree: { name: 'Tree', stand: false, block: 3, hp: 14, burn: 3, tip: 'Blocks sight. Burns down to a stump.' },
   pillar: { name: 'Pillar', stand: false, block: 3, hp: 16, tip: 'Blocks sight. A blast topples it away from the bang.' },
@@ -277,6 +277,14 @@ export const walkable = (t) => !!t && (!t.o || OBJ[t.o].stand);
 export const bad = (t) => t.fire > 0 || !!(t.o && OBJ[t.o].bad);   // fire, spikes, pits
 // the level your feet are on, and the level a tile hides things up to
 export const stand = (t) => t.h + ((t.o && OBJ[t.o].stand && OBJ[t.o].top) || 0);
+// for fighting by hand and for falls a pit counts as one level down, not two: you can still stab someone in it
+const footing = (t) => stand(t) + (t.o === 'pit' ? 1 : 0);
+// By hand, one level up or down makes no odds. Each level past that takes a tile off your reach: a sword (1) can't touch
+// someone two up, a spear (2) can if it's right beside them.
+export const handy = (s, a, b, range = 1) => dist(a, b) <= range - Math.max(0, Math.abs(footing(tileAt(s, a.x, a.y)) - footing(tileAt(s, b.x, b.y))) - 1);
+// extra tiles for anything shot or thrown at someone 1, 2 or 3 levels below
+export const farther = (s, a, b) => TUNE.high[Math.max(0, Math.min(3, stand(tileAt(s, a.x, a.y)) - stand(tileAt(s, b.x, b.y))))];
+const FLUNG = ['throw', 'toss', 'pin', 'fan', 'steady', 'hurl', 'ricochet', 'pierce'];
 const wallTop = (t) => t.h + ((t.o && OBJ[t.o].block) || 0);
 
 // ---------- maps ----------
@@ -415,7 +423,7 @@ export function stage(heroes, foes, scenery = [], seed = 1) {
 // crowd: they walk up to three tiles first, never miss, never crit and do middling damage, so two tries can be compared.
 // Returns { ev, hits: [{ by, to, chance, why, n, had }] }, one entry for each attack.
 export function lessonRound(s, crowd = false) {
-  const ev = [], hits = [];
+  const ev = [], hits = []; for (const u of alive(s, 'hero')) settle(u);
   for (const u of alive(s, 'foe')) {
     if (u.hp <= 0) continue; if (crowd) u.taunt = null; s.ev = []; const up = begin(s, u); ev.push(...s.ev); if (!up || !u.apMax || u.hp <= 0) continue; u.poke = false;
     const all = alive(s, 'hero').filter((v) => !v.pet);
@@ -423,7 +431,7 @@ export function lessonRound(s, crowd = false) {
     const v = all.filter((q) => canHit(s, u, q)).sort((a, b) => odds(s, u, b).hit - odds(s, u, a).hit)[0]; if (!v) continue;
     const o = odds(s, u, v), had = v.hp; ev.push(...attack(s, u, v)); hits.push({ by: u.id, to: v.id, chance: o.hit, why: o.why, n: had - v.hp, had });
   }
-  s.ev = []; s.round++; spreadFire(s, s.ev); for (const u of alive(s, 'hero')) begin(s, u); ev.push(...s.ev); s.ev = []; return { ev, hits };
+  for (const u of alive(s, 'foe')) settle(u); s.ev = []; s.round++; spreadFire(s, s.ev); for (const u of alive(s, 'hero')) begin(s, u); ev.push(...s.ev); s.ev = []; return { ev, hits };
 }
 // squad against squad, for testing balance: each side is [{ kind, id }]
 export function newDuel(seed, A, B, { flat = false, size = null } = {}) {
@@ -446,13 +454,14 @@ export const TRAITS = {
   mage: { name: 'Meteor Storm', tip: 'A friend takes a critical hit: for 2 turns, area spells are bigger but each tile only has a 60% chance. Spares a Vanguard.' },
   cleric: { name: 'Martyr', tip: 'Friend below half HP: once a turn, Mend reaches anyone in sight and heals 4 more, for 3 of your own HP. A mended Reaver gets +1 AP.' },
 };
-export const TUNE = { off: null, taunt: 0.6, tauntTop: 0.9, mist: 3, mistCleric: 2, loneCrit: 20, loneHurt: 1, patience: 10, blasted: 2, show: 1, nerves: 12, rattled: 15, fuseAp: 1, fuseMiss: 0.25, storm: 0.6, martyr: 4, martyrCost: 3 };
+// high: see farther(). wind: AP to recover from a forced fall of 1 level, and of more. spare: what each AP left at the end of a turn is worth, see settle()
+export const TUNE = { off: null, high: [0, 1, 3, 5], wind: [3, 6], downHit: 15, spareMax: 3, spare: { vanguard: 0.5, rogue: 8, cleric: 5, reaver: 1, ranger: 5, gunslinger: 5, marksman: 1, sapper: 1, mage: 0.5 }, taunt: 0.6, tauntTop: 0.9, mist: 3, mistCleric: 2, loneCrit: 20, loneHurt: 1, patience: 10, blasted: 2, show: 1, nerves: 12, rattled: 15, fuseAp: 1, fuseMiss: 0.25, storm: 0.6, martyr: 4, martyrCost: 3 };
 const tr = (u, k) => u.kind === k && !u.pet && !(TUNE.off && TUNE.off(u));
 const squadHas = (s, u, k) => s.units.some((q) => q !== u && q.hp > 0 && !q.pet && q.side === u.side && q.kind === k);
 const lost = (s, side) => { let h = 0, m = 0; for (const u of s.units) if (u.side === side && !u.pet) { h += Math.max(0, u.hp); m += u.max; } return m ? 1 - h / m : 0; };
 const low = (u) => u.hp > 0 && u.hp <= u.max / 2;
 export const tauntOdds = (s, u) => (tr(u, 'vanguard') ? Math.min(TUNE.tauntTop, TUNE.taunt + lost(s, u.side) * 0.6) : TUNE.taunt);
-const armourOf = (s, v) => (v.armour && tr(v, 'vanguard') && tauntOdds(s, v) > 0.75 ? v.armour - 1 : v.armour);
+const armourOf = (s, v) => (v.armour && tr(v, 'vanguard') && tauntOdds(s, v) > 0.75 ? v.armour - 1 : v.armour) + (v.spare && v.kind === 'vanguard' ? Math.floor(v.spare * TUNE.spare.vanguard) : 0);
 const lone = (s, u) => tr(u, 'rogue') && !s.units.some((q) => q !== u && q.hp > 0 && !q.pet && q.side === u.side && dist(q, u) <= 3);
 const patient = (u) => tr(u, 'ranger') && u.still && !u.moved;
 const tauntedBy = (s, v, side) => { const q = v.taunt && byId(s, v.taunt); return q && q.side === side && tr(q, 'vanguard') ? q : null; };
@@ -474,7 +483,7 @@ export function traitOn(s, u) {
   return false;
 }
 // what the passives and traits need to remember
-const NOTES = { poke: false, combo: 0, comboOn: 0, yank: 0, free: false, sore: 0, mark: 0, saved: false, storm: 0, still: false, show: 0, bare: false, stung: false, rattled: false, grazed: false, blasted: false, fuse: false, gave: false };
+const NOTES = { down: 0, spare: 0, edge: 0, poke: false, combo: 0, comboOn: 0, yank: 0, free: false, sore: 0, mark: 0, saved: false, storm: 0, still: false, show: 0, bare: false, stung: false, rattled: false, grazed: false, blasted: false, fuse: false, gave: false };
 const CLEAR = { ...FLAGS, watching: false, retal: false, slip: false, quick: false, dug: false, guardian: false };
 function unit(id, side, kind, t, p, hp) {
   return { id, side, kind, look: kind, name: t.name, x: p.x, y: p.y, hp, max: hp, init: t.init, armour: t.armour, weapon: t.weapon, skills: t.skills || (t.skill ? [t.skill] : []), cds: {}, move: t.move, dm: t.dm || 0, block: !!t.block, guard: !!t.block, heavy: !!t.heavy, regen: t.regen || 0,
@@ -506,6 +515,7 @@ export function traits(u) {
 export function statuses(s, u) {
   const out = [], add = (on, icon, name, tip, good) => { if (on) out.push({ icon, name, tip, good: !!good }); }, by = (id) => byId(s, id)?.name || 'someone', w = WEAPONS[u.weapon];
   add(TRAITS[u.kind] && !u.pet && traitOn(s, u), '\u2728', TRAITS[u.kind]?.name, TRAITS[u.kind]?.tip, true); add(u.burn, '\u{1F525}', 'On fire', `3 damage at the start of each turn, ${u.burn} to go. Water or a roll puts it out.`); add(u.poison, '\u2620\uFE0F', 'Poisoned', `3 damage at the start of each turn, ${u.poison} to go. Healing only half works.`);
+  add(u.down, '\u{1F4AB}', 'Winded', `Knocked down. ${u.down} AP to get up, and anyone beside them gets +${TUNE.downHit}% to hit.`); add(spareTip(u, u.spare || u.edge), '\u{1F4AA}', 'Spare AP', `${spareTip(u, u.spare || u.edge) || 'Not enough to help'}, from ${u.spare || u.edge} AP left last turn.`, true);
   add(u.held, '\u{1F517}', 'Garrotted', 'Half AP next turn, no moving, no special moves.'); add(!u.held && (u.pinned || u.rooted), '\u{1F4CC}', 'Pinned', u.rooted && !u.pinned ? 'Can\u2019t move this turn.' : 'Can\u2019t move next turn.'); add(u.slow, '\u2744\uFE0F', 'Chilled', '2 less AP next turn.'); add(u.silenced, '\u{1F910}', 'Silenced', 'No special moves this turn.');
   add(u.taunt, '\u{1F4A2}', 'Taunted', `Goes for the ${by(u.taunt)} at the start of their turn.`); add(u.spotted, '\u{1F3AF}', 'Marked', 'Cover does nothing for them.'); add(u.unarmed, '\u2757', 'No weapon', 'Has to fetch it before attacking.'); add(w.ammo && !u.ammo, '\u{1FAAB}', 'Empty', `Must reload (${reloadCost(u)} AP) before shooting.`);
   add(u.mark, '\u{1F3AF}', 'Called out', `The next friend of the ${by(u.mark)} to attack ignores their cover.`); add(u.combo && byId(s, u.comboOn)?.hp > 0, '\u{1F941}', 'Rhythm', `+${u.combo} damage to the ${by(u.comboOn)} until a miss or a change of target.`, true); add(u.free, '\u{1F45F}', 'Light feet', 'The next tile is free.', true); add(u.sore && byId(s, u.sore)?.hp > 0, '\u{1F52D}', 'Dialled in', `+20% on the next shot at the ${by(u.sore)}.`, true);
@@ -515,7 +525,7 @@ export function statuses(s, u) {
   add(u.quick, '\u26A1', 'Quick draw', 'Shoots first at the next enemy to attack them.', true); add(u.guardian, '\u{1F49B}', 'Guardian', 'Heals the next friend hurt within 6 tiles.', true); add(u.lane, '\u{1F441}\uFE0F', 'Long watch', 'Shoots anyone who moves down their lane.', true); add(u.watch, '\u{1F441}\uFE0F', 'Watching', 'Attacks the first enemy to move into reach.', true); add(u.extra > 0, '\u23EB', 'Fired up', `+${u.extra} AP next turn.`, true);
   // what the ground is doing for (or to) them
   const t = tileAt(s, u.x, u.y), feet = stand(t), up = feet - Math.min(feet, ...s.units.filter((q) => q.hp > 0 && q.side !== u.side).map((q) => stand(tileAt(s, q.x, q.y))));
-  add(up > 0, '\u26F0\uFE0F', 'High ground', `Up to +${Math.min(3, up) * 8}% to hit and +${Math.min(3, up)} damage against enemies below.`, true);
+  add(up > 0, '\u26F0\uFE0F', 'High ground', `Up to +${Math.min(3, up) * 8}% to hit and +${Math.min(3, up)} damage against enemies below, and extra range for anything you shoot or throw.`, true);
   const side = Math.max(0, ...DIR4.filter(([dx, dy]) => inside(s, u.x + dx, u.y + dy)).map(([dx, dy]) => Math.min(2, wallTop(tileAt(s, u.x + dx, u.y + dy)) - feet)));
   add(side === 2, '\u{1F9F1}', 'Full cover', '\u221240% to shots coming from that side.', true); add(side === 1, '\u{1FAB5}', 'Half cover', '\u221220% to shots coming from that side.', true);
   add(t.g, '\u{1F33F}', 'In long grass', 'Half cover from shots on every side.', true); add(t.o && OBJ[t.o].rail, '\u{1F5FC}', 'Behind the railing', 'Half cover from shots on every side.', true);
@@ -532,7 +542,7 @@ function checkOver(s) {
 }
 // Starts the next living unit's turn. What happens on the way (fires spreading, burning) is left in s.ev for the view.
 export function nextTurn(s) {
-  s.ev = []; if (s.turn >= 0) current(s).taunt = null;
+  s.ev = []; if (s.turn >= 0) { current(s).taunt = null; settle(current(s)); }
   if (checkOver(s)) return null;
   for (let i = 0; i < s.order.length * 2 + 2; i++) {
     s.turn = (s.turn + 1) % s.order.length;
@@ -549,12 +559,24 @@ function begin(s, u) {
   if (u.hp <= 0) return false;
   u.ap = u.apMax + (s.round === 1 ? s.bonus - (s.versus && s.side !== s.first ? SECOND_CUT : 0) : 0) + u.extra + (u.unarmed ? 2 : 0); u.extra = 0; u.watch = false; u.defend = null; u.bunker = null; u.still = s.round > 1 && !u.moved; u.rattled = u.stung; u.stung = false; u.grazed = false; u.bare = false; u.gave = false; if (u.storm > 0) u.storm--; u.fuse = tr(u, 'sapper') && lost(s, u.side) >= 1 / 3; u.guard = u.block; u.ward = 0; u.lane = null; u.moved = false; u.watching = u.retal = u.slip = u.quick = u.guardian = false; u.silenced = u.held > 0; if (u.held > 0) { u.ap = Math.floor(u.ap / 2); u.held = 0; u.pinned = Math.max(1, u.pinned); } if (u.slow) { u.ap = Math.max(2, u.ap - 2); u.slow = 0; } u.poke = is(u, 'vanguard:spear'); u.yank = 0; u.free = false; if (u.silenced && beside(s, u, 'cleric:exorcist')) u.silenced = false; if (u.burn && s.units.some((q) => q.hp > 0 && q.side !== u.side && is(q, 'sapper:flamer') && dist(q, u) <= 4)) u.ap = Math.max(0, u.ap - 1); if (is(u, 'sapper:engineer')) patch(s, u); u.mp = Math.min(u.mpMax, u.mp + (s.round > 1 ? 1 : 0));
   for (const k in u.cds) if (u.cds[k] > 0) u.cds[k]--;
+  if (u.edge && !u.pet) { if (u.kind === 'marksman' || u.kind === 'sapper') u.ap += Math.min(2, u.edge) * TUNE.spare[u.kind]; if (u.kind === 'mage') u.mp = Math.min(u.mpMax, u.mp + Math.floor(u.edge * TUNE.spare.mage)); } u.spare = 0;
+  if (u.down) { getUp(u, s.ev); if (u.down) { u.guard = false; u.poke = false; } }
   u.rooted = u.pinned > 0; if (u.pinned > 0) u.pinned--;
   if (tileAt(s, u.x, u.y).fire > 0) light(s, u, s.ev);
   if (u.burn > 0) { u.burn--; hurt(s, u, 3, s.ev, { fire: true }); if (u.hp > 0 && !u.burn) s.ev.push({ t: 'burn', id: u.id, on: false }); if (checkOver(s)) return false; if (u.hp <= 0) return false; }
   if (u.poison > 0) { u.poison--; hurt(s, u, 3, s.ev, { poison: true }); if (checkOver(s)) return false; if (u.hp <= 0) return false; }
   if (u.regen && !u.burn && u.hp < u.max) heal(s, u, u.regen, s.ev);
   return goaded(s, u);
+}
+// What AP left at the end of a turn is good for: cover until their next one (spare), or a better next one (edge).
+function settle(u) {
+  const n = CLASSES[u.kind] && !u.pet && u.hp > 0 && !u.down ? Math.min(TUNE.spareMax, u.ap) : 0, now = u.kind === 'vanguard' || u.kind === 'rogue' || u.kind === 'cleric';
+  u.ap = 0; u.spare = now ? n : 0; u.edge = now ? 0 : n;
+}
+// in words, for the badge and the End turn button
+export function spareTip(u, n = Math.min(TUNE.spareMax, u.ap)) {
+  const k = TUNE.spare[u.kind] * n; if (!n || u.pet || !CLASSES[u.kind]) return '';
+  return { vanguard: k >= 1 ? `takes ${Math.floor(k)} less a hit` : '', rogue: `+${k}% dodge`, cleric: `+${k}% dodge`, reaver: `+${k} damage next turn`, ranger: `+${k}% to hit next turn`, gunslinger: `+${k}% crit next turn`, marksman: `+${Math.min(2, n)} AP next turn`, sapper: `+${Math.min(2, n)} AP next turn`, mage: k >= 1 ? `+${Math.floor(k)} MP next turn` : '' }[u.kind];
 }
 // an Engineer's turn starts with 5 HP back on every bit of cover beside them, and on their turret
 function patch(s, u) {
@@ -588,7 +610,14 @@ function spreadFire(s, ev) {
     else { const u = unitAt(s, x, y), was = stand(t); put(s, ev, x, y, { fire: 0, g: false, ash: true, o: t.o === 'tree' ? 'stump' : t.o && OBJ[t.o].burn ? null : t.o }); if (u) drop(s, u, was - stand(t), ev); }
   }
 }
-function drop(s, u, levels, ev) { if (levels > 0 && u.hp > 0) hurt(s, u, levels * 3, ev); }
+function drop(s, u, levels, ev) { if (levels > 0 && u.hp > 0) { hurt(s, u, levels * 3, ev); knock(s, u, levels, ev); } }
+// Down and winded after a fall they didn't choose. u.down is the AP it'll take to get up; it's paid as soon as they have any, over
+// as many turns as it takes, and falling again while down doesn't add to it.
+function knock(s, u, levels, ev) {
+  if (levels < 1 || u.hp <= 0 || u.fixed || tileAt(s, u.x, u.y).o === 'water') return; const n = TUNE.wind[levels > 1 ? 1 : 0]; if (!n || u.down >= n) return;
+  Object.assign(u, { down: n, watch: false, watching: false, defend: null, bunker: null, lane: null, guard: false, retal: false, slip: false, quick: false, dug: false, guardian: false, poke: false, free: false }); ev.push({ t: 'say', id: u.id, text: 'Winded!' }); getUp(u, ev);
+}
+function getUp(u, ev) { if (!u.down) return; const n = Math.min(u.down, u.ap); u.ap -= n; u.down -= n; if (n && !u.down) ev.push({ t: 'say', id: u.id, text: 'Back up' }); }
 // rubble where it stood, and on one or two tiles beside it
 function crumble(s, x, y, n, ev) {
   put(s, ev, x, y, { o: 'rubble', g: false });
@@ -660,7 +689,7 @@ export function trek(s, u, x, y) {
 function inLane(o, u) { const dx = u.x - o.x, dy = u.y - o.y, l = o.lane, d = Math.hypot(l.dx, l.dy), along = (dx * l.dx + dy * l.dy) / d; return along > 0 && Math.abs(dx * l.dy - dy * l.dx) / d <= 1.6; }
 // moving past an enemy on overwatch draws their shot
 export function move(s, u, x, y) {
-  if (u.rooted) return [];
+  if (u.rooted || u.down) return [];
   const node = paths(s, u).get(key(x, y));
   if (!node || !node.from || unitAt(s, x, y)) return [];
   const ev = []; let leg = [], spent = 0, prev = { x: u.x, y: u.y }; u.free = false; const flush = () => { if (leg.length) ev.push({ t: 'move', id: u.id, path: leg }); leg = []; };
@@ -711,10 +740,10 @@ const unseen = (s, v, from) => is(v, 'rogue:garrotte') && !!tileAt(s, v.x, v.y).
 export const knows = (s, side, t) => t.side === side || s.units.some((u) => u.hp > 0 && u.side === side && is(u, 'rogue:trapper') && dist(u, t) <= 3);
 export const canAct = (s, u) => tileAt(s, u.x, u.y).o !== 'water';
 export function canHit(s, u, v, from = u) {
-  const w = WEAPONS[u.weapon], a = tileAt(s, from.x, from.y), b = tileAt(s, v.x, v.y), up = stand(a) - stand(b);
-  if (a.o === 'water' || w.none || u.unarmed || (w.ammo && !u.ammo)) return false;
-  if (!w.shot) return dist(from, v) <= w.range && Math.abs(up) <= (a.o === 'tower' || b.o === 'tower' ? 4 : 2) && (w.range === 1 || dist(from, v) === 1 || sight(s, from, v));
-  return !unseen(s, v, from) && reach(from, v) <= w.range + 0.5 + Math.max(0, Math.min(3, up)) && sight(s, from, v);
+  const w = WEAPONS[u.weapon];
+  if (tileAt(s, from.x, from.y).o === 'water' || w.none || u.unarmed || (w.ammo && !u.ammo)) return false;
+  if (!w.shot) return handy(s, from, v, w.range) && (w.range === 1 || dist(from, v) === 1 || sight(s, from, v));
+  return !unseen(s, v, from) && reach(from, v) <= w.range + 0.5 + farther(s, from, v) && sight(s, from, v);
 }
 const behind = (from, v) => { const dx = from.x - v.x, dy = from.y - v.y, d = Math.hypot(dx, dy) * Math.hypot(v.face.dx, v.face.dy); return d > 0 && (dx * v.face.dx + dy * v.face.dy) / d < -0.6; };
 // { hit, lo, hi, crit, why: [] }
@@ -741,6 +770,9 @@ export function odds(s, u, v, opt = {}, from = u) {
   if (tr(u, 'marksman')) { if (u.rattled || u.stung) { hit -= TUNE.rattled; why.push('rattled'); } else if (s.round > 1) { crit += TUNE.nerves; why.push('cold nerves'); } }
   if (u.sore === v.id) { hit += 20; why.push('dialled in'); } if (is(u, 'marksman:carbine') && dist(from, v) <= 2) { hit += 15; why.push('close quarters'); } if (is(u, 'gunslinger:six') && u.ammo === 1 && !opt.echo && w.ammo) { crit = 100; why.push('last bullet'); }
   if (u.duel === v.id || v.duel === u.id) { const q = u.duel === v.id ? 1.4 : 1.2; lo = Math.round(lo * q); hi = Math.round(hi * q); why.push('duel'); }
+  if (v.down && dist(from, v) <= 1) { hit += TUNE.downHit; why.push('winded'); }
+  if (v.spare && v.kind !== 'vanguard') { hit -= v.spare * TUNE.spare[v.kind]; why.push('on their toes'); }
+  if (u.edge && u.kind === 'reaver') more(u.edge * TUNE.spare.reaver, 'wound up'); if (u.edge && u.kind === 'ranger') { hit += u.edge * TUNE.spare.ranger; why.push('steady'); } if (u.edge && u.kind === 'gunslinger') { crit += u.edge * TUNE.spare.gunslinger; why.push('itchy finger'); }
   if (opt.aim === 'head') { hit -= 25; crit += 40; why.push('head shot'); }
   if (opt.aim === 'legs') { hit -= 10; why.push('cripples'); }
   if (bunkered(v, from)) return { hit: 0, lo: 0, hi: 0, crit: 0, why: ['bunkered down on that side'] };
@@ -935,10 +967,10 @@ export function skillArea(s, u, id, x, y) {
 }
 // the tiles a bullet crosses, on past the target to the end of its range or a full wall
 function pierced(s, u, x, y) {
-  const far = reach(u, { x, y }), n = WEAPONS[u.weapon].range + 0.5, out = [], ha = stand(tileAt(s, u.x, u.y)) + 1.25, slope = (stand(tileAt(s, x, y)) + 0.8 - ha) / far;
+  const far = reach(u, { x, y }), n = WEAPONS[u.weapon].range + 0.5 + farther(s, u, { x, y }), out = [], ha = stand(tileAt(s, u.x, u.y)) + 1.25, slope = (stand(tileAt(s, x, y)) + 0.8 - ha) / far;
   for (let d = 0.5; d <= n; d += 0.25) { const X = Math.round(u.x + (x - u.x) / far * d), Y = Math.round(u.y + (y - u.y) / far * d); if (!inside(s, X, Y)) break; if (X === u.x && Y === u.y) continue; const t = tileAt(s, X, Y); if (d > far - 0.4 && wallTop(t) >= t.h + 2) break; if (t.h > ha + slope * d + 0.3) break; if (!out.some((q) => q.x === X && q.y === Y)) out.push({ x: X, y: Y }); } return out;
 }
-const level = (s, a, b) => { const p = tileAt(s, a.x, a.y), q = tileAt(s, b.x, b.y); return Math.abs(stand(p) - stand(q)) <= (p.o === 'tower' || q.o === 'tower' ? 4 : 2); };   // near enough in height to hit by hand
+const level = (s, a, b) => Math.abs(footing(tileAt(s, a.x, a.y)) - footing(tileAt(s, b.x, b.y))) <= 1;   // near enough in height to hit by hand
 // every tile this skill can be aimed at
 export function skillTargets(s, u, id) {
   const k = SKILLS[id], out = [];
@@ -950,7 +982,7 @@ export function skillTargets(s, u, id) {
   const hand = id === 'shove' || id === 'heave' || id === 'garrotte';
   for (let y = 0; y < s.D; y++) for (let x = 0; x < s.W; x++) {
     const v = unitAt(s, x, y), far = reach(u, { x, y });
-    if (far > k.range + 0.5 && !(id === 'mend' && martyr(u, v))) continue; const ti = tileAt(s, x, y);
+    if (far > k.range + 0.5 + (FLUNG.includes(id) ? farther(s, u, { x, y }) : 0) && !(id === 'mend' && martyr(u, v))) continue; const ti = tileAt(s, x, y);
     if (k.on === 'foe' && !(v && v.side !== u.side && !dared(s, u, v) && !unseen(s, v, u))) continue;
     if (k.on === 'friend' && !(v && v !== u && v.side === u.side && v.hp < v.max)) continue;
     if (k.on === 'mate' && !(v && v !== u && v.side === u.side)) continue; if ((id === 'build' || id === 'keg') && (ti.o || ti.fire)) continue; if (id === 'leap' && !landing(s, u, v)) continue; if ((id === 'raise' && ti.h >= 3) || (id === 'lower' && ti.h <= 0)) continue;
@@ -967,7 +999,8 @@ function landing(s, u, v) { return RING.map(([a, b]) => ({ x: v.x + a, y: v.y + 
 function zap(s, u, v, lo, hi, ev, how) { if (bunkered(v, u)) { ev.push({ t: 'say', id: v.id, text: 'Clang!' }); return; } hurt(s, v, Math.max(1, lo + Math.floor(s.r() * (hi - lo + 1)) + (is(u, 'mage:storm') ? charged(s, v) : 0) - armourTo(s, u, v)), ev, how); }
 function lay(s, x, y, n, ev) { const t = tileAt(s, x, y); if (t.o === 'water' || t.o === 'pit') return; if (t.o === 'barrel') return smash(s, x, y, ev); put(s, ev, x, y, { fire: Math.max(t.fire || 0, n) }); const v = unitAt(s, x, y); if (v) light(s, v, ev); }   // fire on anything, even bare ground
 // knock someone back n tiles; they stop at the first thing in the way, and suffer whatever they land in
-function push(s, v, dx, dy, n, ev, base = 2) {
+function push(s, v, dx, dy, n, ev, base = 2) { const was = footing(tileAt(s, v.x, v.y)), x = v.x, y = v.y; shift(s, v, dx, dy, n, ev, base); if (v.x !== x || v.y !== y) knock(s, v, was - footing(tileAt(s, v.x, v.y)), ev); }
+function shift(s, v, dx, dy, n, ev, base) {
   if (v.hp <= 0 || !n || (!dx && !dy)) return; if (v.fixed) { hurt(s, v, base, ev); return; } if (bunkered(v, { x: v.x - dx, y: v.y - dy })) { ev.push({ t: 'say', id: v.id, text: 'Clang!' }); return; }
   if (is(v, 'vanguard:shields')) { ev.push({ t: 'say', id: v.id, text: 'Won\u2019t budge' }); if (base) hurt(s, v, base, ev); return; }
   if (v.heavy) n--; if (n < 1) { ev.push({ t: 'say', id: v.id, text: 'Too heavy' }); hurt(s, v, base, ev); return; }
@@ -988,7 +1021,7 @@ function push(s, v, dx, dy, n, ev, base = 2) {
 function cleave(s, u, id, x, y, ev, scale, back = 0) {
   const w = WEAPONS[u.weapon]; ev.push({ t: 'attack', id: u.id, x, y, shot: null, weapon: u.weapon, hit: true, spin: id === 'whirl' });
   for (const t of skillArea(s, u, id, x, y)) {
-    const v = unitAt(s, t.x, t.y), q = tileAt(s, t.x, t.y); if (!level(s, u, t)) continue;
+    const v = unitAt(s, t.x, t.y), q = tileAt(s, t.x, t.y); if (id === 'thrust' ? !handy(s, u, t, 2) : !level(s, u, t)) continue;
     if (v && v.side !== u.side) { const dx = Math.sign(v.x - u.x), dy = Math.sign(v.y - u.y); if (strike(s, u, v, ev, { quiet: true, scale }) && back) push(s, v, dx, dy, back, ev, 0); }
     else if (!v && q.o && OBJ[q.o].hp) batter(s, t.x, t.y, Math.max(1, Math.round(w.dmg[0] * crush(w))), ev, u);
     if (u.hp <= 0) return;
@@ -1038,7 +1071,7 @@ export function useSkill(s, u, id, x, y) {
     const hit = [v], jump = (from, scale) => { const o = alive(s).filter((q) => q.side !== u.side && !hit.includes(q) && dist(q, from) <= (stormy(u) ? 5 : 3)).sort((a, b) => reach(a, from) - reach(b, from))[0]; if (!o) return; hit.push(o); ev.push({ t: 'zap', from: from.id, to: o.id, colour: 0xffe84a }); zap(s, u, o, Math.round(7 * scale), Math.round(11 * scale), ev); return o; };
     ev.push({ t: 'zap', from: u.id, to: v.id, colour: 0xffe84a }); zap(s, u, v, 7, 11, ev); const b = jump(v, 0.7); if (b) jump(b, 0.5);
     const pool = new Set(), q = hit.filter((w) => tileAt(s, w.x, w.y).o === 'water').map((w) => [w.x, w.y]); while (q.length) { const [a, c] = q.pop(); if (pool.has(key(a, c))) continue; pool.add(key(a, c)); for (const [e, g] of DIR4) if (inside(s, a + e, c + g) && tileAt(s, a + e, c + g).o === 'water') q.push([a + e, c + g]); } for (const w of alive(s)) if (pool.has(key(w.x, w.y)) && !hit.includes(w)) { ev.push({ t: 'say', id: w.id, text: 'Bzzt' }); zap(s, u, w, 7, 11, ev); }
-  } else if (id === 'raise' || id === 'lower') { const t = tileAt(s, x, y); put(s, ev, x, y, { h: t.h + (id === 'raise' ? 1 : -1) }); if (v && id === 'lower') hurt(s, v, 4, ev); }
+  } else if (id === 'raise' || id === 'lower') { const t = tileAt(s, x, y); put(s, ev, x, y, { h: t.h + (id === 'raise' ? 1 : -1) }); if (v && id === 'lower') { hurt(s, v, 4, ev); knock(s, v, 1, ev); } }
   else if (id === 'boulder') { if (stormy(u)) for (const t of skillArea(s, u, id, x, y)) { const q = unitAt(s, t.x, t.y); if ((t.x !== x || t.y !== y) && q && q.kind !== 'vanguard' && s.r() < TUNE.storm) zap(s, u, q, 4, 7, ev); } ev.push({ t: 'lob', id: u.id, x, y, colour: 0xb9b2a8 }); const t = tileAt(s, x, y); if (v) { zap(s, u, v, 6, 10, ev); if (!t.o) put(s, ev, x, y, { o: 'rubble', g: false }); } else if (t.o && OBJ[t.o].hp) batter(s, x, y, 14, ev, u); else if (!t.o || t.o === 'rubble' || t.o === 'water' || t.o === 'pit') put(s, ev, x, y, { o: t.o === 'water' || t.o === 'pit' ? 'rubble' : 'rock', g: false }); }
   else if (id === 'massheal') { for (const q of alive(s, u.side)) if (q !== u && dist(q, u) <= 3) heal(s, q, 8, ev); }
   else if (id === 'revive') { const q = s.units.find((w) => w.hp <= 0 && w.side === u.side && !w.pet && w.x === x && w.y === y), p = [[0, 0], ...RING].map(([a, b]) => ({ x: x + a, y: y + b })).find((t) => inside(s, t.x, t.y) && walkable(tileAt(s, t.x, t.y)) && !bad(tileAt(s, t.x, t.y)) && !unitAt(s, t.x, t.y)); if (p) { u.spent = true; Object.assign(q, { hp: Math.round(q.max * 0.4), x: p.x, y: p.y, burn: 0, poison: 0, pinned: 0, held: 0, slow: 0, ap: 0 }); ev.push({ t: 'revive', id: q.id, hp: q.hp }); } }
@@ -1111,6 +1144,12 @@ export function aiStep(s, u) {
   // the last bit of AP: is a stance worth more than one more swing?
   const st = STANCES[u.stance], guard = { slip: 8, ward: 6.5, guardian: 6.5, quick: 6, retal: 5, dug: 3 }[u.stance] || 0;
   if (guard && stanceReady(s, u) && u.ap - w.ap < st.ap && foes.some((f) => reach(f, u) <= (WEAPONS[f.weapon].shot ? 7 : 5)) && guard > (best ? worthOf(s, best.gun ? gun : u, best.v, best.n) : 0) && !(idea && idea.gain > guard)) return overwatch(s, u);
+  // someone up on something: often better to take it out from under them than to swing at them
+  let prop = null; for (const v of foes) {
+    const t = tileAt(s, v.x, v.y), L = t.o ? OBJ[t.o].top || 0 : 0; if (L < 1 || !canBreak(s, u, v.x, v.y)) continue;
+    const gain = (L * 3 + (v.down ? 0 : TUNE.wind[L > 1 ? 1 : 0] * 1.3) + (WEAPONS[v.weapon].shot ? L * 1.2 : 0)) * Math.min(1, (w.dmg[0] + w.dmg[1]) / 2 * crush(w) / (t.hp ?? OBJ[t.o].hp)); if (!prop || gain > prop.gain) prop = { v, gain };
+  }
+  if (prop && prop.gain > (best ? worthOf(s, best.gun ? gun : u, best.v, best.n) : 0)) return breakIt(s, u, prop.v.x, prop.v.y);
   if (best) { if (best.n.x !== u.x || best.n.y !== u.y) return move(s, u, best.n.x, best.n.y); return best.gun ? fireGun(s, u, best.v) : attack(s, u, best.v); }
   // odd jobs: things whose use comes later
   const nearest = foes.slice().sort((a, b) => reach(a, u) - reach(b, u))[0], job = (id, score) => { if (!u.skills.includes(id)) return null; let q = null, top = 0; for (const t of skillTargets(s, u, id)) { const n = score(t); if (n > top) { top = n; q = t; } } return q && useSkill(s, u, id, q.x, q.y); };
@@ -1134,7 +1173,7 @@ export function aiStep(s, u) {
 }
 // how good things look for one side: health, who's standing, and what's about to happen to them
 function outlook(s, side) {
-  let n = 0; for (const u of s.units) { if (u.hp <= 0) continue; const t = tileAt(s, u.x, u.y); let v = u.hp + (u.pet ? 5 : 14) - u.burn * 2.4 - u.poison * 3 - (u.pinned ? (WEAPONS[u.weapon].shot ? 1 : 3) : 0) - (u.held ? 9 : 0) - (u.slow ? 4 : 0) + u.extra * 1.6 - (u.taunt ? 2.5 : 0) - (u.spotted ? 3 : 0) - (u.unarmed ? 6 : 0) + (u.block && u.guard ? 2 : 0) - (t.fire && !u.burn ? 5 : 0) - (t.o === 'pit' ? 4 : 0) + (u.duel ? 2 : 0) + (WEAPONS[u.weapon].shot ? stand(t) * 1.2 : 0) + (u.mpMax ? u.mp * 0.9 : 0); n += u.side === side ? v : -v; } return n;
+  let n = 0; for (const u of s.units) { if (u.hp <= 0) continue; const t = tileAt(s, u.x, u.y); let v = u.hp + (u.pet ? 5 : 14) - u.burn * 2.4 - u.poison * 3 - (u.pinned ? (WEAPONS[u.weapon].shot ? 1 : 3) : 0) - (u.held ? 9 : 0) - u.down * 1.3 - (u.slow ? 4 : 0) + u.extra * 1.6 - (u.taunt ? 2.5 : 0) - (u.spotted ? 3 : 0) - (u.unarmed ? 6 : 0) + (u.block && u.guard ? 2 : 0) - (t.fire && !u.burn ? 5 : 0) - (t.o === 'pit' ? 4 : 0) + (u.duel ? 2 : 0) + (WEAPONS[u.weapon].shot ? stand(t) * 1.2 : 0) + (u.mpMax ? u.mp * 0.9 : 0); n += u.side === side ? v : -v; } return n;
 }
 const steady = () => 0.5;
 export const clone = (s) => ({ ...s, r: steady, ev: [], map: s.map.map((t) => ({ ...t })), units: s.units.map((u) => ({ ...u, cds: { ...u.cds } })), order: s.order.slice(), traps: (s.traps || []).slice(), charges: (s.charges || []).slice(), drops: (s.drops || []).slice() });
@@ -1212,7 +1251,7 @@ export function openMatch(s, kits) { for (const u of s.units.filter((q) => !q.pe
 function nextSlot(s) {
   const ev = s.ev = [];
   for (let i = 0; i < 9 && !checkOver(s); i++) {
-    if (s.side) for (const u of slotUnits(s, s.slot)) u.taunt = null;
+    if (s.side) for (const u of slotUnits(s, s.slot)) { u.taunt = null; settle(u); }
     s.slot = (s.slot + 1) % 4; const side = slotSide(s, s.slot); if (side !== s.side) s.turns++; s.side = side;
     if (s.slot === 0) { s.round++; if (s.round > 1) spreadFire(s, ev); }
     for (const u of slotUnits(s, s.slot)) { if (checkOver(s)) break; begin(s, u); }
