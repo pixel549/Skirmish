@@ -69,3 +69,7 @@ Turn-based tactics, random maps and foes. Separate from Grindstone and shares no
 - `TUNE.off = (u) => ...` switches traits off for chosen units, for paired comparisons.
 - RULES is 4: unfinished v1.2 matches can't be carried on.
 The text version plays series: when a match ends, the host makes a rematch, writes its code to the old room's `next`, and both pages follow. One code shared once covers every game. Each side's squad box is read again for every rematch. No database rule changes. Test: `test/series.cjs`.
+
+## v1.6: lessons and the practice yard
+- "Learn the ropes" on the start screens: turn order, action points, cover and high ground, order of moves, and a yard per class with every kit side by side.
+- Lesson text and boards are in `src/learn.js`; they run on the real rules. Rewind restores the dice too, so the same choice gives the same result. Test: `node test/learn.cjs`.

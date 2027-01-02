@@ -393,6 +393,19 @@ export function newFight(seed, party, depth = 1, form = defaultForm(party), size
   s.order = units.slice().sort((p, z) => z.init + r() * 4 - (p.init + r() * 4)).map((u) => u.id);
   return s;
 }
+// A hand-laid board for lessons and practice. Places are steps from the middle of a flat, bare map.
+// heroes: [{ kind, kit, x, y }], foes: [{ q, x, y, hp }], scenery: [[x, y, { o, h, g }]]
+export function stage(heroes, foes, scenery = []) {
+  const s = newFight(1, ['vanguard', 'ranger', 'mage', 'rogue'], 1), cx = s.W >> 1, cy = s.D >> 1;
+  s.map.forEach((t) => { delete t.hp; Object.assign(t, { h: 0, o: null, g: false, fire: 0, smoke: 0, ash: false }); });
+  for (const [x, y, q] of scenery) { const t = tileAt(s, cx + x, cy + y); Object.assign(t, q); if (t.o && OBJ[t.o].hp) t.hp = OBJ[t.o].hp; }
+  Object.assign(s, { traps: [], charges: [], drops: [], bonus: 0, round: 1, over: null });
+  s.units = heroes.map((h, i) => unit(i + 1, 'hero', h.kind, CLASSES[h.kind], { x: cx + h.x, y: cy + h.y }, CLASSES[h.kind].hp));
+  foes.forEach((f, i) => { const u = unit(100 + i, 'foe', f.q, FOES[f.q], { x: cx + f.x, y: cy + f.y }, f.hp || FOES[f.q].hp); if (BUILDS[f.q]) u.look = f.q + ':' + BUILDS[f.q][0].id; s.units.push(u); });
+  s.units.filter((u) => u.side === 'hero').forEach((u, i) => equip(s, u, heroes[i].kit));
+  for (const u of s.units) u.ap = u.side === 'hero' ? u.apMax : 0;
+  s.order = s.units.map((u) => u.id); s.turn = 0; return s;
+}
 // squad against squad, for testing balance: each side is [{ kind, id }]
 export function newDuel(seed, A, B, { flat = false, size = null } = {}) {
   const s = newFight(seed, A.map((q) => q.kind), 1, undefined, size), form = defaultForm(B.map((q) => q.kind)), x0 = Math.floor(s.r() * (s.W - FORM + 1)); if (flat) s.map.forEach((t) => Object.assign(t, { h: 0, o: null, g: false }));
@@ -1158,11 +1171,15 @@ function checked(s, side, n) {
 }
 // The order for the whole match. The split is the average of all eight numbers; the higher total goes first (dice if level).
 // Turns: first player's units under the split, second player's, then each one's units on or over it. The first player's lowest always opens.
+// nums: { hero: [four speed numbers], foe: [...] }. coin() settles a level total.
+export function timeline(nums, coin = () => 0) {
+  const total = (l) => l.reduce((a, b) => a + b, 0), h = total(nums.hero), f = total(nums.foe), cut = (h + f) / 8, first = h === f ? (coin() < 0.5 ? 'hero' : 'foe') : h > f ? 'hero' : 'foe', low = Math.min(...nums[first]);
+  return { cut, first, late: (side, n) => !(n < cut || (side === first && n === low)) };
+}
 export function sequence(s, nums) {
-  const total = {}; for (const side of ['hero', 'foe']) { const n = checked(s, side, nums[side]); total[side] = 0; for (const u of s.units.filter((q) => q.side === side && !q.pet)) { u.num = n[u.kind]; total[side] += u.num; } }
-  s.cut = (total.hero + total.foe) / 8; s.first = total.hero === total.foe ? (s.r() < 0.5 ? 'hero' : 'foe') : total.hero > total.foe ? 'hero' : 'foe';
-  const low = Math.min(...s.units.filter((u) => u.side === s.first && !u.pet).map((u) => u.num));
-  for (const u of s.units.filter((q) => !q.pet)) u.late = !(u.num < s.cut || (u.side === s.first && u.num === low)); for (const u of s.units.filter((q) => q.pet)) u.late = !!byId(s, u.owner)?.late;
+  const got = {}; for (const side of ['hero', 'foe']) { const n = checked(s, side, nums[side]); got[side] = s.units.filter((q) => q.side === side && !q.pet).map((u) => (u.num = n[u.kind])); }
+  const T = timeline(got, () => s.r()); s.cut = T.cut; s.first = T.first;
+  for (const u of s.units.filter((q) => !q.pet)) u.late = T.late(u.side, u.num); for (const u of s.units.filter((q) => q.pet)) u.late = !!byId(s, u.owner)?.late;
 }
 export const slotSide = (s, i) => (i % 2 ? (s.first === 'hero' ? 'foe' : 'hero') : s.first);
 // everyone who acts in turn i (0 to 3) of a round
