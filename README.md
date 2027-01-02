@@ -70,6 +70,9 @@ Turn-based tactics, random maps and foes. Separate from Grindstone and shares no
 - RULES is 4: unfinished v1.2 matches can't be carried on.
 The text version plays series: when a match ends, the host makes a rematch, writes its code to the old room's `next`, and both pages follow. One code shared once covers every game. Each side's squad box is read again for every rematch. No database rule changes. Test: `test/series.cjs`.
 
-## v1.6: lessons and the practice yard
-- "Learn the ropes" on the start screens: turn order, action points, cover and high ground, order of moves, and a yard per class with every kit side by side.
-- Lesson text and boards are in `src/learn.js`; they run on the real rules. Rewind restores the dice too, so the same choice gives the same result. Test: `node test/learn.cjs`.
+## v1.7: the course
+- "Learn the ropes" on the start screens. `src/learn.js` holds the words, boards and goals (see the note above `LESSONS` for what a step is); `main.js`, "lessons, the target range and the practice yard", runs them on the real rules.
+- `tell()` is the coach's commentary on each action. Work figures out from the rules, never type them in, so the lessons can't drift from the game.
+- `stage()` and `lessonRound()` in `rules.js`: hand-laid boards, and the other side's go (live turrets shoot once; the surrounded drill always hits, for middling damage). Real matches use neither, so RULES stays 4.
+- Rewind restores the dice too: same choice, same result.
+- `SHOT=some/folder node test/learn.cjs` plays every step and photographs it. It takes about 10 minutes.

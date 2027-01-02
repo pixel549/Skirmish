@@ -394,17 +394,36 @@ export function newFight(seed, party, depth = 1, form = defaultForm(party), size
   return s;
 }
 // A hand-laid board for lessons and practice. Places are steps from the middle of a flat, bare map.
-// heroes: [{ kind, kit, x, y }], foes: [{ q, x, y, hp }], scenery: [[x, y, { o, h, g }]]
-export function stage(heroes, foes, scenery = []) {
-  const s = newFight(1, ['vanguard', 'ranger', 'mage', 'rogue'], 1), cx = s.W >> 1, cy = s.D >> 1;
+// heroes: [{ kind, kit, x, y }], scenery: [[x, y, { o, h, g }]]
+// foes: [{ q, x, y, hp, kit, live }]. q is an enemy, a class or 'turret'. Only live ones ever do anything; see lessonRound.
+export function stage(heroes, foes, scenery = [], seed = 1) {
+  const s = newFight(1, ['vanguard', 'ranger', 'mage', 'rogue'], 1, undefined, 2.2), cx = s.W >> 1, cy = s.D >> 1;
   s.map.forEach((t) => { delete t.hp; Object.assign(t, { h: 0, o: null, g: false, fire: 0, smoke: 0, ash: false }); });
   for (const [x, y, q] of scenery) { const t = tileAt(s, cx + x, cy + y); Object.assign(t, q); if (t.o && OBJ[t.o].hp) t.hp = OBJ[t.o].hp; }
-  Object.assign(s, { traps: [], charges: [], drops: [], bonus: 0, round: 1, over: null });
+  Object.assign(s, { traps: [], charges: [], drops: [], bonus: 0, round: 1, over: null }); dice(s, seed);
   s.units = heroes.map((h, i) => unit(i + 1, 'hero', h.kind, CLASSES[h.kind], { x: cx + h.x, y: cy + h.y }, CLASSES[h.kind].hp));
-  foes.forEach((f, i) => { const u = unit(100 + i, 'foe', f.q, FOES[f.q], { x: cx + f.x, y: cy + f.y }, f.hp || FOES[f.q].hp); if (BUILDS[f.q]) u.look = f.q + ':' + BUILDS[f.q][0].id; s.units.push(u); });
+  foes.forEach((f, i) => {
+    const t = FOES[f.q] || PETS[f.q] || CLASSES[f.q], u = unit(100 + i, 'foe', f.q, t, { x: cx + f.x, y: cy + f.y }, t.hp); s.units.push(u);
+    if (BUILDS[f.q]) u.look = f.q + ':' + BUILDS[f.q][0].id; if (CLASSES[f.q]) equip(s, u, f.kit);
+    if (f.hp) u.hp = u.max = f.hp; u.fixed = f.q === 'turret'; if (!f.live) { u.apMax = 0; u.name = 'Target'; }
+  });
   s.units.filter((u) => u.side === 'hero').forEach((u, i) => equip(s, u, heroes[i].kit));
-  for (const u of s.units) u.ap = u.side === 'hero' ? u.apMax : 0;
+  for (const u of alive(s, 'hero')) begin(s, u);
   s.order = s.units.map((u) => u.id); s.turn = 0; return s;
+}
+// The other side's go in a lesson: live ones shoot or swing once from where they stand, then fires spread and your people start a new turn.
+// crowd: they walk up to three tiles first, never miss, never crit and do middling damage, so two tries can be compared.
+// Returns { ev, hits: [{ by, to, chance, why, n, had }] }, one entry for each attack.
+export function lessonRound(s, crowd = false) {
+  const ev = [], hits = [];
+  for (const u of alive(s, 'foe')) {
+    if (u.hp <= 0) continue; if (crowd) u.taunt = null; s.ev = []; const up = begin(s, u); ev.push(...s.ev); if (!up || !u.apMax || u.hp <= 0) continue; u.poke = false;
+    const all = alive(s, 'hero').filter((v) => !v.pet);
+    if (crowd) { const v = all[0], p = v && plan(s, u, v); if (!v || p.why) continue; if (p.node) ev.push(...move(s, u, p.node.x, p.node.y)); if (u.hp <= 0 || !canHit(s, u, v)) continue; const had = v.hp, o = odds(s, u, v, { sure: true }); strike(s, u, v, ev, { sure: true, plain: true }); hits.push({ by: u.id, to: v.id, chance: o.hit, why: o.why, n: had - v.hp, had }); continue; }
+    const v = all.filter((q) => canHit(s, u, q)).sort((a, b) => odds(s, u, b).hit - odds(s, u, a).hit)[0]; if (!v) continue;
+    const o = odds(s, u, v), had = v.hp; ev.push(...attack(s, u, v)); hits.push({ by: u.id, to: v.id, chance: o.hit, why: o.why, n: had - v.hp, had });
+  }
+  s.ev = []; s.round++; spreadFire(s, s.ev); for (const u of alive(s, 'hero')) begin(s, u); ev.push(...s.ev); s.ev = []; return { ev, hits };
 }
 // squad against squad, for testing balance: each side is [{ kind, id }]
 export function newDuel(seed, A, B, { flat = false, size = null } = {}) {
@@ -772,11 +791,11 @@ function strike(s, u, v, ev, opt = {}) {
     const b = DIR8.map(([a, c]) => ({ x: v.x + a, y: v.y + c })).filter((p) => inside(s, p.x, p.y) && walkable(tileAt(s, p.x, p.y)) && !bad(tileAt(s, p.x, p.y)) && !unitAt(s, p.x, p.y) && Math.abs(stand(tileAt(s, p.x, p.y)) - stand(tileAt(s, v.x, v.y))) <= 1).sort((p, q) => reach(q, u) - reach(p, u))[0]; if (b) { v.x = b.x; v.y = b.y; ev.push({ t: 'leap', id: v.id, x: b.x, y: b.y }); arrive(s, v, ev); } return false;
   }
   if (w.ammo) u.ammo--;
-  const hit = s.r() * 100 < o.hit, crit = hit && s.r() * 100 < o.crit;
+  const hit = s.r() * 100 < o.hit, crit = hit && !opt.plain && s.r() * 100 < o.crit;
   if (!opt.quiet) ev.push({ t: 'attack', id: u.id, to: v.id, shot: w.shot || null, weapon: u.weapon, hit });
   if (is(u, 'reaver:hatchets')) { u.combo = hit ? (u.comboOn === v.id ? Math.min(2, u.combo) : 0) + 1 : 0; u.comboOn = hit ? v.id : 0; } if (is(u, 'marksman:rifle')) u.sore = hit ? 0 : v.id;
   if (!hit) { ev.push({ t: 'say', id: v.id, text: bunkered(v, u) ? 'Clang!' : 'Miss' }); return false; }
-  let n = o.lo + Math.floor(s.r() * (o.hi - o.lo + 1));
+  let n = opt.plain ? Math.round((o.lo + o.hi) / 2) : o.lo + Math.floor(s.r() * (o.hi - o.lo + 1));
   if (opt.scale) n = Math.max(1, Math.round(n * opt.scale));
   if (crit) n = Math.round(n * 1.6);
   if (v.block && v.guard && !o.why.includes('flanked')) { v.guard = false; n = Math.ceil(n / 2); ev.push({ t: 'say', id: v.id, text: 'Blocked' }); if (is(v, 'cleric:mace')) { const m = alive(s, v.side).filter((q) => q !== v && q.hp < q.max).sort((a, b) => reach(a, v) - reach(b, v))[0]; if (m) heal(s, m, 2, ev); } }

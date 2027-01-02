@@ -1,6 +1,6 @@
 // The screens and the finger: choose a squad, fight, carry on to the next fight.
 import * as R from './rules.js';
-import { LESSONS, yard } from './learn.js';
+import { LESSONS, HAND, PUZZLES, SQUAD, dealHand, mark, range, tell, without, yard } from './learn.js';
 import { View, HATCH } from './view.js';
 import { sfx, muted, setMuted } from './sfx.js';
 import { Match, RULES, other, readPlayer, writePlayer } from './match.js';
@@ -265,7 +265,7 @@ function ui() {
       if (w.ammo) btn.push(`<button data-a="reload" ${u.ammo < w.ammo && u.ap >= R.reloadCost(u) ? '' : 'disabled'}>Reload<small>${R.reloadCost(u)} AP</small></button>`);
       if (u.burn) btn.push(`<button data-a="douse" ${u.ap >= 2 ? '' : 'disabled'}>Roll<small>fire out · 2 AP</small></button>`);
       else if (u.stance) btn.push(`<button data-a="watch" ${R.stanceReady(S, u) ? '' : 'disabled'}>${R.STANCES[u.stance].name}<small>${u.stance === 'defend' ? 'reach ' + R.defendSteps(u) : 'ends turn'}</small></button>`);
-      btn.push(match ? `<button data-a="end" class="${sure ? 'on' : ''}">${sure ? 'Really end?' : 'End turn'}<small>${spare().length ? spare().length + ' with AP left' : 'everyone up now'}</small></button>` : `<button data-a="end">${lesson ? 'New turn<small>refill AP</small>' : 'End turn'}</button>`);
+      btn.push(match ? `<button data-a="end" class="${sure ? 'on' : ''}">${sure ? 'Really end?' : 'End turn'}<small>${spare().length ? spare().length + ' with AP left' : 'everyone up now'}</small></button>` : `<button data-a="end">${lesson && lesson.step?.ends ? lesson.step.ends : 'End turn'}</button>`);
     } else btn.push('<button data-a="back">Back</button>');
   }
   if (match && !human && !S.over && !match.quit) {
@@ -369,7 +369,7 @@ $('#actions').onclick = (e) => {
   else if (a === 'skill') { mode = b.dataset.s; sel = R.SKILLS[mode].on === 'self' ? { kind: 'skill', x: u.x, y: u.y } : null; ui(); }
   else if (a === 'reload') doit({ k: 'reload' });
   else if (a === 'watch') doit({ k: 'stance' });
-  else if (a === 'end') { if (lesson) refill(); else if (!match) advance(); else if (spare().length && !sure) { sure = true; ui(); } else doit({ k: 'end' }); }
+  else if (a === 'end') { if (lesson) tryIt({ k: 'end' }); else if (!match) advance(); else if (spare().length && !sure) { sure = true; ui(); } else doit({ k: 'end' }); }
   else if (a === 'back') { sel = null; mode = null; ui(); }
 };
 $('#auto').onclick = () => { auto = !auto; $('#auto').classList.toggle('on', auto); const u = S && R.current(S); if (!match && auto && u && u.side === 'hero' && !busy && !scoutingNow()) computer(u); };
@@ -381,79 +381,132 @@ $('#turnR').onclick = () => { view.yaw += Math.PI / 4; };
 $('#wide').onclick = () => { const mid = Math.min(view.home, 17), at = view.dist; view.dist = at > 20 ? mid : at > 10 ? 7 : 24; const u = S && cur(); if (view.dist < 20 && u) view.lookAt(sel || (scoutingNow() ? eyed || scouting : u)); };
 $('#menu').onclick = () => { if (match) return lobby(); if (lesson) return school(lesson.home); S = null; setup(); };
 
-// ---------- lessons and the practice yard ----------
+// ---------- lessons, the target range and the practice yard ----------
+const learnt = () => store.get().learnt || {}, pass = (id) => store.set({ learnt: { ...learnt(), [id]: 1 } });
+function sheet(html, on) { $('#sheet').innerHTML = html; $('#sheet').hidden = false; $('#sheet').scrollTop = 0; $('#sheet').onclick = (e) => { const b = e.target.closest('button'); if (b && !b.disabled) on(b); }; }
 function school(home) {
   leave(); gen++; busy = false; document.body.classList.remove('scouting'); $('#prep').innerHTML = ''; $('#hud').hidden = true;
-  $('#sheet').innerHTML = `<h1>Learn</h1><button class="big blue" data-l="turns">Turn order<small>Who acts when, and why.</small></button>${LESSONS.map((l) => `<button class="big" data-l="${l.id}">${l.name}<small>${l.blurb}</small></button>`).join('')}
-    <h2>Try every kit</h2><p>One class, all its kits side by side.</p><div class="kits">${Object.keys(R.CLASSES).map((k) => `<button data-yard="${k}">${R.CLASSES[k].name}</button>`).join('')}</div><button id="back">Back</button>`;
-  $('#sheet').hidden = false; $('#sheet').scrollTop = 0;
-  $('#sheet').onclick = (e) => {
-    const b = e.target.closest('button'); if (!b) return;
+  const did = learnt(), row = (id, name, blurb, c = '') => `<button class="big ${c}" data-l="${id}">${did[id] ? '\u2713 ' : ''}${name}<small>${blurb}</small></button>`, classes = (k) => `<div class="kits">${Object.keys(R.CLASSES).map((c) => `<button data-${k}="${c}">${R.CLASSES[c].name}</button>`).join('')}</div>`;
+  sheet(`<h1>Learn</h1>${LESSONS.map((l, i) => row(l.id, `${i + 1}. ${l.name}`, l.blurb)).join('')}<h2>Turn order</h2>${row('round', 'How a round works', 'Your five numbers, and three puzzles.', 'blue')}${row('deal', 'Round order game', 'Deal, hand out, reveal: who goes when?', 'blue')}${row('turns', 'Play with the numbers', 'Change one and watch the round rearrange.', 'blue')}
+    <h2>Target range</h2><p>Live turrets, still targets, cover and towers. Pick who to practise with.</p>${classes('range')}<h2>Try every kit</h2><p>One class, all its kits side by side.</p>${classes('yard')}<button id="back">Back</button>`, (b) => {
+    const l = b.dataset.l, again = () => school(home);
     if (b.id === 'back') { S = null; return home(); }
-    if (b.dataset.l === 'turns') return turnLesson(home);
-    if (b.dataset.l) open_(LESSONS.find((l) => l.id === b.dataset.l), home);
-    if (b.dataset.yard) { const k = b.dataset.yard; open_({ name: R.CLASSES[k].name + ' kits', tip: 'Tap each one to compare their moves. The enemies are dummies: they never hit back. <b>Rewind</b> undoes, <b>New turn</b> refills AP.', build: () => yard(k) }, home); }
-  };
+    if (l === 'turns') return turnLesson(again); if (l === 'round') return roundLesson(again); if (l === 'deal') return dealGame(again);
+    if (l) return open_(LESSONS.find((q) => q.id === l), home);
+    if (b.dataset.range) { const k = b.dataset.range; open_({ id: 'range', kitsOf: k, name: 'Target range', open: true, steps: [{ kits: true, build: (kit) => range(k, kit), say: 'The turrets are live and fire once when you end your turn. The other targets just stand there. Get into cover, climb things, compare your odds.' }] }, home); }
+    if (b.dataset.yard) { const k = b.dataset.yard; open_({ id: 'yard', name: R.CLASSES[k].name + ' kits', open: true, fresh: true, steps: [{ build: () => yard(k), say: 'Tap each one to compare their moves. Nothing here hits back, and every move is ready again each turn.' }] }, home); }
+  });
 }
-function open_(what, home) {
-  leave(); gen++; S = what.build(); lesson = { ...what, home, past: [], now: [], before: [] }; sel = null; mode = null; busy = false; auto = false;
-  view.seat('hero'); view.load(S); $('#sheet').hidden = true; $('#hud').hidden = false; document.body.classList.add('lesson'); log(what.name);
-  pickUnit(R.alive(S, side)[0]); view.dist = 15; view.lookAt({ x: S.W >> 1, y: S.D >> 1 }); coach(); ui();
+function open_(what, home) { leave(); gen++; lesson = { ...what, home, at: 0, kit: undefined, shut: false }; $('#sheet').hidden = true; $('#hud').hidden = false; document.body.classList.add('lesson'); begin(0); }
+// lay out a step of the lesson and have the coach introduce it
+async function begin(n, kit) {
+  const l = lesson, p = l.steps[n]; gen++; busy = false; auto = false; sel = null; mode = null; noted = null; Object.assign(l, { at: n, step: p, kit, past: [], now: [], before: [], did: [], done: false, good: '', ends: 0 }); log(l.name);
+  if (p.build) { S = p.build(kit); view.seat('hero'); view.load(S); view.dist = 15; }
+  const ev = p.enter ? p.enter(S) : []; if (!p.build) for (const u of R.alive(S, side)) u.ap = Math.max(u.ap, u.apMax);
+  pickUnit(S.units[p.first || 0]); look(); l.say = ''; coach(); if (ev.length && !(await act(ev))) return; if (lesson !== l || l.step !== p) return;
+  l.say = typeof p.say === 'function' ? p.say(S) : p.say; coach(); ui();
 }
+// keep the one you're using in the part of the board the coach isn't covering
+function look() { const u = cur(); if (u && lesson) view.lookAt({ x: u.x, y: Math.max(0, u.y - (lesson.crowd ? 6 : 5)) }); }
 function coach() {
-  const l = lesson, list = (t, a) => (a.length ? `<p><b>${t}:</b> ${a.join(' \u2192 ')}</p>` : '');
-  $('#coach').innerHTML = `<details${l.shut ? '' : ' open'}><summary>${l.goal && l.goal(S) ? l.done : 'What to try'}</summary><p>${l.tip}</p>${list('This try', l.now)}${list('Last try', l.before)}</details><button id="rewind" ${l.past.length ? '' : 'disabled'}>\u21B6 Rewind</button><button id="restart" ${l.past.length ? '' : 'disabled'}>Start over</button>`;
+  const l = lesson, list = (t, a) => (a.length ? `<p class="try"><b>${t}:</b> ${a.join(' \u2192 ')}</p>` : ''), last = l.at === l.steps.length - 1, back = l.past.length ? '' : 'disabled', on = l.kit || (l.kitsOf && S.units[0].loadout);
+  $('#coach').innerHTML = `<details${l.shut ? '' : ' open'}><summary><img src="${FACES.cleric}" alt="">${l.open ? 'Coach' : `Coach \u00B7 ${l.at + 1} of ${l.steps.length}`}${l.done ? ' \u2713' : ''}</summary>${l.did.length ? `<p class="did">${l.did.join(' ')}</p>` : ''}${l.good ? `<p>${l.good}</p>` : `<p>${l.say}</p>`}${list('Last try', l.before)}</details>
+    ${l.step.kits ? R.loadoutsOf(l.kitsOf).map((k) => `<button data-kit="${k.id}" class="${k.id === on ? 'on' : ''}">${k.name}</button>`).join('') : ''}<button id="rewind" ${back}>\u21B6 Rewind</button><button id="restart" ${back}>Start over</button>${l.open ? '' : `<button id="next" class="${l.done ? 'go' : ''}">${l.done ? last ? 'Finish' : 'Next' : 'Skip'} \u25B8</button>`}`;
   $('#coach').hidden = false;
 }
-// one action, with a note of how it came out and a way back
+// one action, or the end of a turn: play it, say what it did, and remember how to take it back
 async function tryIt(op) {
-  const l = lesson, u = cur(), v = op.v == null ? null : R.byId(S, op.v), was = R.pack(S), hp = new Map(S.units.map((q) => [q.id, q.hp]));
-  const chance = op.k === 'engage' && v ? ` (${R.odds(S, u, v, { aim: op.aim }, R.plan(S, u, v, op.aim).node || u).hit}%)` : '';
-  const events = R.act(S, op); if (!events.length && op.k !== 'stance') return;
-  l.past.push({ was, active: u.id, now: l.now.slice() }); sel = null; mode = null;
-  const hurt = S.units.filter((q) => q.side !== side && q.hp < hp.get(q.id)).reduce((n, q) => n + hp.get(q.id) - q.hp, 0);
-  const name = op.k === 'skill' ? R.SKILLS[op.id].name : op.k === 'engage' ? 'attack' : op.k === 'move' ? 'move' : op.k;
-  l.now.push(`${u.name} ${name}${chance}${hurt ? `: <b>${hurt} damage</b>` : chance ? ': miss' : ''}`);
-  if (!(await act(events)) || lesson !== l) return;
-  coach(); view.lookAt(u.hp > 0 ? u : R.alive(S, side)[0] || u); ui();
-}
-function refill() {
-  lesson.past.push({ was: R.pack(S), active, now: lesson.now.slice() });
-  for (const u of R.alive(S, side)) { u.ap = u.apMax + (u.unarmed ? 2 : 0); u.mp = u.mpMax; u.cds = {}; u.pinned = 0; u.rooted = false; }
-  lesson.now.push('new turn'); sel = null; mode = null; coach(); ui();
+  const l = lesson, p = l.step, u = op.u ? R.byId(S, op.u) : cur(), was = R.pack(S), B = R.unpack(was); op = { u: u.id, ...op };
+  let events, hits = [];
+  if (op.k === 'end') ({ ev: events, hits } = R.lessonRound(S, !!l.crowd)); else { events = R.act(S, op); if (!events.length && op.k !== 'stance') return; }
+  l.past.push({ was, active: u.id, now: l.now.slice(), did: l.did, good: l.good, done: l.done, ends: l.ends }); sel = null; mode = null;
+  if (op.k === 'end') { l.ends++; if (l.fresh) for (const q of R.alive(S, side)) { q.mp = q.mpMax; q.cds = {}; q.pinned = 0; q.rooted = false; } }
+  const said = tell(B, S, op, hits), c = { op, B, hits, ends: l.ends }, short = op.k === 'skill' ? R.SKILLS[op.id].name : op.k === 'engage' ? 'attack' : op.k === 'stance' ? R.STANCES[u.stance].name : op.k === 'end' ? 'end turn' : op.k;
+  const dmg = op.k === 'end' ? hits.reduce((n, h) => n + h.n, 0) : S.units.filter((q) => q.side !== side && R.byId(B, q.id)).reduce((n, q) => n + Math.max(0, R.byId(B, q.id).hp - q.hp), 0);
+  l.now.push(`${op.k === 'end' ? '' : u.name + ' '}${short}${op.k === 'end' ? hits.length ? ` (took ${dmg})` : '' : dmg ? ` (${dmg} damage)` : op.k === 'engage' ? ' (miss)' : ''}`);
+  const ok = p.want && p.want(S, c);
+  if (!(await act(events)) || lesson !== l || l.step !== p) return;
+  S.over = null; for (const q of S.units) if (q.side === side && !q.pet && op.k === 'end') { if (q.hp <= 0) { q.hp = q.max; q.ap = q.apMax; view.swap(q); } else if (!l.crowd) q.hp = q.max; }   // nobody gets worn down by practice
+  l.did = said; if (ok) { l.done = true; l.good = typeof p.good === 'function' ? p.good(S, c) : p.good; } else l.good = !l.done && op.k === 'end' && p.miss ? p.miss : l.done ? l.good : '';
+  coach(); const a = cur(); if (!a || a.hp <= 0) pickUnit(R.alive(S, side)[0]); look(); ui();
 }
 // the board as it was; the dice too, so the same choice gives the same result and only your choices change things
-function backTo(step) {
-  const order = S.order, dist = view.dist, yaw = view.yaw;
-  gen++; busy = false; S = R.unpack(step.was); S.order = order.filter((id) => R.byId(S, id)); S.turn = 0; sel = null; mode = null; noted = null;
-  view.load(S); view.dist = dist; view.yaw = yaw; pickUnit(R.byId(S, step.active)); lesson.now = step.now; coach(); ui();
+function backTo(q) {
+  const l = lesson, order = S.order, dist = view.dist, yaw = view.yaw;
+  gen++; busy = false; S = R.unpack(q.was); S.order = order.filter((id) => R.byId(S, id)); S.turn = 0; sel = null; mode = null; noted = null;
+  view.load(S); view.dist = dist; view.yaw = yaw; pickUnit(R.byId(S, q.active)); look(); Object.assign(l, { now: q.now, did: q.did, good: q.good, done: l.done, ends: q.ends }); coach(); ui();
 }
 $('#coach').onclick = (e) => {
-  const b = e.target.closest('button'); if (e.target.tagName === 'SUMMARY') { lesson.shut = e.target.parentNode.open; return; }
-  if (!b || b.disabled || !lesson || busy) return;
-  if (lesson.now.length) lesson.before = lesson.now.slice();
-  if (b.id === 'rewind') backTo(lesson.past.pop()); else if (b.id === 'restart') { const first = lesson.past[0]; lesson.past = []; backTo(first); }
+  const b = e.target.closest('button'), l = lesson; if (e.target.closest('summary')) { l.shut = e.target.closest('details').open; return; }
+  if (!b || b.disabled || !l || busy) return;
+  if (b.dataset.kit) return begin(l.at, b.dataset.kit);
+  if (b.id === 'next') { if (l.at + 1 < l.steps.length) return begin(l.at + 1); pass(l.id); return school(l.home); }
+  if (l.now.length) l.before = l.now.slice();
+  if (b.id === 'rewind') backTo(l.past.pop()); else if (b.id === 'restart') { const q = l.past[0]; l.past = []; backTo(q); }
 };
-// turn order, on paper: change a number and watch the round rearrange itself
-function turnLesson(home) {
-  const who = ['Vanguard', 'Ranger', 'Mage', 'Rogue'], mine4 = [4, 8, 12, 16], them = [6, 9, 13, 18]; let last = '';
-  const table = () => {
-    const T = R.timeline({ hero: mine4, foe: them }), name = (s) => (s === 'hero' ? 'You' : 'Them');
-    return `<p>Split: <b>${+T.cut.toFixed(2)}</b> (average of all eight). <b>${name(T.first)}</b> go first (higher total).</p><ol class="turns">${[0, 1, 2, 3].map((i) => {
-      const s = i % 2 ? (T.first === 'hero' ? 'foe' : 'hero') : T.first, n = s === 'hero' ? mine4 : them, l = n.map((v, j) => [v, j]).filter(([v]) => T.late(s, v) === i > 1);
-      return `<li class="${s}"><b>${name(s)}:</b> ${l.length ? l.map(([v, j]) => `${who[j]} ${v}`).join(', ') : 'nobody, skipped'}</li>`; }).join('')}</ol>`;
+
+// ---------- turn order, on paper ----------
+const side4 = (s) => (s === 'hero' ? 'You' : 'Them');
+// the four turns of a round as rows of faces; n is how many to show
+function roundRows(T, nums, n = 4) {
+  return `<ol class="turns">${[0, 1, 2, 3].slice(0, n).map((i) => {
+    const s = i % 2 ? (T.first === 'hero' ? 'foe' : 'hero') : T.first, l = SQUAD.filter((k) => T.late(s, nums[s][k]) === i > 1).sort((a, b) => nums[s][a] - nums[s][b]);
+    return `<li class="${s}"><b>${side4(s)}</b>${l.length ? l.map((k) => `<span><img src="${FACES[k]}" alt="${R.CLASSES[k].name}"><i>${nums[s][k]}</i></span>`).join('') : 'nobody, skipped'}</li>`; }).join('')}</ol>`;
+}
+const timeOf = (nums) => R.timeline({ hero: SQUAD.map((k) => nums.hero[k]), foe: SQUAD.map((k) => nums.foe[k]) });
+// hand out four of five numbers, by position so that doubles work
+const grid = (hand, at) => `<div class="nums">${SQUAD.map((k) => `<img src="${FACES[k]}" alt="${R.CLASSES[k].name}">${hand.map((n, i) => `<button data-k="${k}" data-i="${i}" class="${at[k] === i ? 'on' : Object.values(at).includes(i) ? 'taken' : ''}" aria-label="${R.CLASSES[k].name} ${n}">${n}</button>`).join('')}`).join('')}</div>`;
+const give = (at, k, i) => { const had = Object.keys(at).find((q) => at[q] === i); if (had) at[had] = at[k]; at[k] = i; };
+const given = (hand, at) => Object.fromEntries(SQUAD.map((k) => [k, hand[at[k]]])), binned = (hand, at) => hand[[0, 1, 2, 3, 4].find((i) => !Object.values(at).includes(i))];
+const START = () => ({ vanguard: 2, ranger: 0, mage: 3, rogue: 1 });
+function roundLesson(back) {
+  const ex = { hero: { vanguard: 2, ranger: 10, mage: 19, rogue: 20 }, foe: { vanguard: 5, ranger: 8, mage: 12, rogue: 15 } }, T = timeOf(ex), sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+  const pages = [
+    `<p>You\u2019re dealt <b>five numbers</b> for your four people. Bin one and hand out the rest, in secret. Low numbers act early in the round, high ones late.</p><p>Say you\u2019re dealt <b>${HAND.join(', ')}</b> and bin the 1. Yours add up to <b>${sum(ex.hero)}</b>, and theirs to <b>${sum(ex.foe)}</b>.</p><p>The <b>higher total goes first</b>. Here that\u2019s ${T.first === 'hero' ? 'you' : 'them'}.</p>`,
+    `<p>A round is up to <b>four turns</b>. The average of all eight numbers is the <b>split</b>: here it\u2019s <b>${+T.cut.toFixed(2)}</b>.</p><p>Under the split you act early. On or over it, late. So: first player\u2019s early people, second player\u2019s early, first player\u2019s late, second player\u2019s late.</p>${roundRows(T, ex)}<p>Whoever goes first always opens with their lowest number, even if it\u2019s over the split. You can\u2019t see the other squad\u2019s numbers, so you\u2019re planning, not choosing. Let\u2019s practise.</p>` ];
+  let n = 0; const end = () => { pass('round'); back(); };
+  const page = () => sheet(`<h1>A round</h1>${pages[n]}<button class="big" id="on">Next</button><button id="back">Back to lessons</button>`, (b) => { if (b.id === 'back') return back(); if (++n < pages.length) page(); else puzzle(0); });
+  const puzzle = (i) => {
+    const z = PUZZLES[i], at = START(); let said = '', best = 0;
+    const draw = () => { const y = $('#sheet').scrollTop; sheet(`<h1>Puzzle ${i + 1}</h1><p>${z.ask}</p>${grid(HAND, at)}<p>Binned: <b>${binned(HAND, at)}</b></p>${said}<button class="big" id="try">Try it against 2,000 squads</button>${said ? `<button class="big blue" id="on">${i + 1 < PUZZLES.length ? 'Next puzzle' : 'Finish'}</button>` : ''}<button id="back">Back to lessons</button>`, (b) => {
+      if (b.dataset.k) { give(at, b.dataset.k, +b.dataset.i); said = ''; return draw(); } if (b.id === 'back') return back(); if (b.id === 'on') return i + 1 < PUZZLES.length ? puzzle(i + 1) : end();
+      if (b.id === 'try') { const m = mark(z, given(HAND, at)), top = m.got >= m.best - 1; best = Math.max(best, m.got); said = `<p class="${top ? 'win' : ''}">${z.what}: <b>${m.got}%</b> of the time. The best possible is ${m.best}%.<br>You\u2019d go first ${m.first}% of the time.<br>${top ? `<b>That\u2019s as good as it gets.</b> ${z.why}` : m.got >= m.best * 0.7 ? 'Close. There\u2019s a better way: try binning something else.' : 'Not yet. Try swapping numbers, or binning a different one.'}</p>`; draw(); $('#try').scrollIntoView({ block: 'end' }); }
+    }); $('#sheet').scrollTop = y; };
+    draw();
   };
-  const draw = () => {
-    $('#sheet').innerHTML = `<h1>Turn order</h1><p>Each fighter holds a number. A round is four turns: <b>first player\u2019s low numbers, second player\u2019s low, first player\u2019s high, second player\u2019s high</b>. Low means under the split. The first player\u2019s lowest always opens. Change yours and watch.</p>
-      ${mine4.map((v, i) => `<div class="row"><span style="flex:1">${who[i]}</span><button data-i="${i}" data-d="-1">\u2212</button><b>${v}</b><button data-i="${i}" data-d="1">+</button></div>`).join('')}
-      <p>Their numbers: ${them.map((v, i) => `${who[i]} ${v}`).join(', ')}</p><h2>Your round</h2>${table()}${last ? `<details><summary>Before that change</summary>${last}</details>` : ''}
-      <p>Within a turn you pick who acts first. Order is set once and lasts the whole match.</p><button class="big" id="back">Back to lessons</button>`;
+  page();
+}
+function dealGame(back) {
+  const score = { right: 0, of: 0 };
+  const round = () => {
+    const hand = dealHand(), at = START(), theirs5 = dealHand(), rest = without(theirs5, 2), mix = SQUAD.slice().sort(() => Math.random() - 0.5), foe = Object.fromEntries(mix.map((k, i) => [k, rest[i]])); let g;
+    const pick = () => { const y = $('#sheet').scrollTop; sheet(`<h1>Round order</h1><p>Here are your five. Bin one and hand out the rest, then see what the other squad did.</p>${grid(hand, at)}<p>Binned: <b>${binned(hand, at)}</b></p><button class="big" id="lock">Lock it in</button><button id="back">Back to lessons</button>`, (b) => { if (b.id === 'back') return back(); if (b.dataset.k) { give(at, b.dataset.k, +b.dataset.i); return pick(); } if (b.id === 'lock') reveal(); }); $('#sheet').scrollTop = y; };
+    const reveal = async () => {
+      const nums = { hero: given(hand, at), foe }, T = timeOf(nums), tie = SQUAD.reduce((n, k) => n + nums.hero[k] - foe[k], 0) === 0; g = ++gen; const wait = async (ms) => { await new Promise((r) => setTimeout(r, ms)); return g === gen; };
+      const row = (s, n) => `<div class="eight ${s}"><b>${side4(s)}</b>${SQUAD.map((k, i) => `<span><img src="${FACES[k]}" alt=""><i>${i < n ? nums[s][k] : '?'}</i></span>`).join('')}</div>`;
+      const show = (n, more) => sheet(`<h1>Round order</h1>${row('hero', 4)}${row('foe', n)}${more}<button id="back">Back to lessons</button>`, (b) => { if (b.id === 'back') { gen++; return back(); } if (b.dataset.who) guess(b.dataset.who); if (b.id === 'again') { gen++; round(); } });
+      for (let i = 0; i <= 4; i++) { show(i, ''); if (!(await wait(420))) return; }
+      if (tie) { show(4, '<p>The totals are level. In a match the dice settle that, so call this one yours.</p>'); if (!(await wait(1500))) return; guess(null); }
+      else show(4, '<p><b>Who goes first?</b> Higher total.</p><div class="row"><button class="big blue" data-who="hero">You</button><button class="big" data-who="foe">Them</button></div>');
+      async function guess(who) {
+        if (who) { score.of++; if (who === T.first) score.right++; } const tot = (s) => SQUAD.map((k) => nums[s][k]).join(' + ') + ` = <b>${SQUAD.reduce((n, k) => n + nums[s][k], 0)}</b>`;
+        const head = `<p class="${who && who === T.first ? 'win' : ''}">${who ? who === T.first ? '<b>Right!</b> ' : '<b>Not this time.</b> ' : ''}You: ${tot('hero')}<br>Them: ${tot('foe')}<br>Split (the average of all eight): <b>${+T.cut.toFixed(2)}</b></p>`;
+        for (let i = 0; i <= 4; i++) { show(4, head + roundRows(T, nums, i)); $('#sheet').scrollTop = 1e5; if (!(await wait(i ? 750 : 1300))) return; }
+        pass('deal'); show(4, `${head}${roundRows(T, nums)}<p>${['hero', 'foe'].some((s) => [false, true].some((z) => !SQUAD.some((k) => T.late(s, nums[s][k]) === z))) ? 'An empty turn is skipped, so somebody gets two in a row. ' : ''}${score.of ? `Score: ${score.right} of ${score.of}` : ''}</p><button class="big" id="again">Deal again</button>`); $('#sheet').scrollTop = 1e5;
+      }
+    };
+    pick();
   };
-  draw(); $('#sheet').hidden = false; $('#sheet').scrollTop = 0;
-  $('#sheet').onclick = (e) => {
-    const b = e.target.closest('button'); if (!b) return; if (b.id === 'back') return school(home);
-    if (b.dataset.i) { const i = +b.dataset.i, n = Math.max(1, Math.min(20, mine4[i] + +b.dataset.d)); if (n !== mine4[i]) { last = table(); mine4[i] = n; const at = $('#sheet').scrollTop; draw(); $('#sheet').scrollTop = at; } }
-  };
+  round();
+}
+// change a number and watch the round rearrange itself
+function turnLesson(back) {
+  const nums = { hero: { vanguard: 4, ranger: 8, mage: 12, rogue: 16 }, foe: { vanguard: 6, ranger: 9, mage: 13, rogue: 18 } }; let last = '';
+  const table = () => { const T = timeOf(nums); return `<p>Split: <b>${+T.cut.toFixed(2)}</b>. <b>${side4(T.first)}</b> go first (higher total).</p>${roundRows(T, nums)}`; };
+  const draw = () => { const y = $('#sheet').scrollTop; sheet(`<h1>Turn order</h1><p>Change anyone\u2019s number and watch the round.</p>${['hero', 'foe'].map((s) => `<h2>${side4(s)}</h2><div class="steps">${SQUAD.map((k) => `<div><button data-s="${s}" data-k="${k}" data-d="1">+</button><img src="${FACES[k]}" alt="${R.CLASSES[k].name}"><b>${nums[s][k]}</b><button data-s="${s}" data-k="${k}" data-d="-1">\u2212</button></div>`).join('')}</div>`).join('')}<h2>The round</h2><div id="now">${table()}</div>${last ? `<details><summary>Before that change</summary>${last}</details>` : ''}<button class="big" id="back">Back to lessons</button>`, (b) => {
+    if (b.id === 'back') { pass('turns'); return back(); } const { s, k, d } = b.dataset; if (!s) return; const n = Math.max(1, Math.min(20, nums[s][k] + +d)); if (n !== nums[s][k]) { last = table(); nums[s][k] = n; draw(); }
+  }); $('#sheet').scrollTop = y; };
+  draw();
 }
 
 // ---------- playing a mate online ----------
